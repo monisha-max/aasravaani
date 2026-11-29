@@ -1,0 +1,220 @@
+/**
+ * The one-minute bank brief: everything the family needs at the branch, in the order they will need
+ * it, shown on one card and read aloud on "Listen".
+ *
+ * It is built from the same sources the conversation uses (the rules engine's checklist and cover
+ * check, the passbook, the copy table), so the card, the voice and the PDF cannot disagree. Nothing
+ * here decides eligibility; it only restates what rules.ts already decided.
+ */
+import { CAUSE_SPOKEN, DOC_SPOKEN, SCHEME_SPOKEN, bankSpoken, joinList, lakh, rupeesSpoken, say, speechText, type CopyKey } from "./copy";
+import { formatSpoken, type ISODate } from "./dates";
+import { deceasedSpoken, type DialogueState } from "./dialogue";
+import { HOSPITAL_RECORD_FOOTNOTE, type FootnoteBox } from "./formmap";
+import { readBackDigits } from "./numbers";
+import { buildChecklist, carryList, primaryScheme, type Assessment } from "./rules";
+import type { Lang, Scheme } from "./types";
+import { ui } from "./ui-copy";
+
+export type BriefSectionId = "intro" | "where" | "claim" | "premium" | "bag" | "not_needed" | "missing" | "late" | "nominee" | "counter" | "close";
+
+export interface BriefSection {
+  id: BriefSectionId;
+  /** What the card shows. */
+  text: string;
+  /** What the voice says: the account's last four digits one by one, long digit runs spelled out. */
+  speech: string;
+}
+
+export interface BriefDebit {
+  scheme: Scheme;
+  date: ISODate;
+  dateText: string;
+  amount: number;
+}
+
+export interface Brief {
+  lang: Lang;
+  /** The bank as said in the conversation language, and the branch. */
+  bank: string | null;
+  branch: string | null;
+  schemes: Scheme[];
+  /** The most the filed forms can pay, from the rules engine's decisions. */
+  amount: number;
+  /** The deceased's name as the bank's records have it (the form's script). */
+  formName: string | null;
+  last4: string | null;
+  debits: BriefDebit[];
+  /** Papers to carry, in order. */
+  bag: string[];
+  /** Papers they do NOT need, and why, from the form's own footnotes. */
+  notNeeded: string[];
+  missing: string | null;
+  late: string | null;
+  nominee: string | null;
+  /** What to say at the counter. The first is the claim itself; the last is the polite ask for a dated receipt. */
+  counter: string[];
+  /** For snakebite / fall from a tree: the footnote line to show at the bank. */
+  footnote: { scheme: Scheme; ref: string } | null;
+  /** "Aasra's check, the bank decides." */
+  close: string;
+  /** The last, human line. */
+  farewell: string;
+  /** The spoken script, in order. One section per voice request, each well under the 2500-character limit. */
+  sections: BriefSection[];
+}
+
+/**
+ * Snakebite or a fall from a tree, on the accident form: the form's own footnote lets a hospital record
+ * replace the FIR and post-mortem. Returns which form and where the footnote is, so the screen can
+ * mark that line for the family to show at the counter.
+ */
+export function footnoteToShow(state: Pick<DialogueState, "forms" | "claim">, a: Assessment): { scheme: Scheme; box: FootnoteBox } | null {
+  if (!state.forms.length || !state.claim.cause) return null;
+  const scheme = primaryScheme(state.forms);
+  const decision = a.decisions.find((d) => d.scheme === scheme);
+  const { route } = buildChecklist(scheme, state.claim, { lienApplies: decision?.lien?.applies });
+  return route.id === "hospital_record" ? { scheme, box: HOSPITAL_RECORD_FOOTNOTE[scheme] } : null;
+}
+
+/** Returns null when no form is being filed (for example, "don't make the trip"). */
+export function buildBrief(state: DialogueState, a: Assessment): Brief | null {
+  const forms = state.forms;
+  if (!forms.length) return null;
+  const L = state.lang;
+  const c = state.claim;
+  const t = (key: CopyKey, vars?: Record<string, string | number>) => say(L, key, vars);
+  const sections: BriefSection[] = [];
+  const add = (id: BriefSectionId, text: string, speech = speechText(text, L)) => {
+    if (text) sections.push({ id, text, speech });
+  };
+
+  const primary = primaryScheme(forms);
+  const decisions = a.decisions.filter((d) => forms.includes(d.scheme));
+  const amount = decisions.filter((d) => d.verdict === "eligible" || d.verdict === "check_with_bank").reduce((s, d) => s + d.amount, 0);
+  const schemesSpoken = joinList(forms.map((f) => SCHEME_SPOKEN[f][L]), L);
+  const name = deceasedSpoken(state);
+  // The counter sentences are said BY the family, so "your husband" would be the wrong voice.
+  const counterName = c.deceasedName || state.spokenName ? name : t("brief_family_member");
+  const last4 = c.deceasedAccount && c.deceasedAccount.length >= 4 ? c.deceasedAccount.slice(-4) : null;
+  const last4Spoken = last4 ? readBackDigits(last4, L) : "";
+
+  add("intro", t("brief_intro"));
+
+  // Where to go.
+  const bank = c.deceasedBank ? bankSpoken(c.deceasedBank, L) : null;
+  const where = bank && c.deceasedBranch ? t("v_go_branch", { bank, branch: c.deceasedBranch }) : t("brief_where_unknown");
+  add("where", where);
+
+  // What the claim is, and whose.
+  const claimLine = t("brief_claim", { n: name, schemes: schemesSpoken, amount: lakh(amount, L) });
+  if (last4) {
+    const l4 = t("brief_last4", { last4 });
+    add("claim", `${claimLine} ${l4}`, `${speechText(claimLine, L)} ${t("brief_last4", { last4: last4Spoken })}`);
+  } else add("claim", claimLine);
+
+  // The premium the passbook shows. Grouped by date, because both schemes usually renew together.
+  const debits: BriefDebit[] = decisions
+    .map((d) => d.cover?.debit)
+    .filter((d): d is NonNullable<typeof d> => !!d)
+    .map((d) => ({ scheme: d.scheme, date: d.txn.date, dateText: formatSpoken(d.txn.date, L), amount: d.amount }));
+  const byDate = new Map<string, BriefDebit[]>();
+  for (const d of debits) byDate.set(d.date, [...(byDate.get(d.date) ?? []), d]);
+  const debitsSpoken = joinList(
+    [...byDate.values()].map((ds) => t("brief_debit_on", { date: ds[0].dateText, amounts: joinList(ds.map((d) => rupeesSpoken(d.amount, L)), L) })),
+    L,
+  );
+  if (debits.length) add("premium", `${t("brief_premium", { debits: debitsSpoken })} ${t("brief_show_passbook")}`);
+  else add("premium", t("brief_premium_ask"));
+
+  // The bag.
+  const decision = a.decisions.find((d) => d.scheme === primary);
+  const checklist = buildChecklist(primary, c, { lienApplies: decision?.lien?.applies });
+  const carry = carryList(checklist.items);
+  const bag = [
+    forms.length === 2 ? t("brief_forms_both") : t("brief_forms_one"),
+    ...(state.passbook ? [t("brief_pb_of", { n: name })] : []),
+    ...carry.bring.map((it) => DOC_SPOKEN[it.key][L]),
+  ];
+  add("bag", t("brief_bag", { docs: joinList(bag, L) }));
+
+  // What they do not need. Only what the form itself says.
+  const notNeeded: string[] = [];
+  const shown = footnoteToShow(state, a);
+  const footnote: Brief["footnote"] = shown ? { scheme: shown.scheme, ref: shown.box.ref } : null;
+  if (footnote && c.cause) {
+    notNeeded.push(t("brief_not_needed_hospital", { ref: footnote.ref, cause: CAUSE_SPOKEN[c.cause][L] }));
+  } else if (checklist.route.id === "proof_only") {
+    notNeeded.push(t("brief_not_needed_proof_only"));
+  }
+  notNeeded.push(t("brief_aadhaar_optional"));
+  add("not_needed", notNeeded.join(" "));
+
+  // A paper still missing is not a reason to wait at home.
+  const missingDocs = carry.missing.map((it) => DOC_SPOKEN[it.key][L]);
+  const missing = missingDocs.length ? t("missing_dont_wait", { docs: joinList(missingDocs, L) }) : null;
+  if (missing) add("missing", missing);
+
+  const late = a.lateNote ? t("late_note") : null;
+  if (late) add("late", late);
+
+  // The bank fills Part 3 (including the nominee) from its own enrolment records: both forms say so.
+  const nominee = c.claimantRole === "legal_heir" ? null : t("brief_nominee");
+  if (nominee) add("nominee", nominee);
+
+  // What to say at the counter.
+  const first = [
+    t("counter_claim", { n: counterName, schemes: schemesSpoken }),
+    last4 ? t("counter_last4", { last4 }) : "",
+    debits.length ? t("counter_premium", { debits: debitsSpoken }) : "",
+  ].filter(Boolean).join(" ");
+  const firstSpoken = [
+    t("counter_claim", { n: counterName, schemes: schemesSpoken }),
+    last4 ? t("counter_last4", { last4: last4Spoken }) : "",
+    debits.length ? t("counter_premium", { debits: debitsSpoken }) : "",
+  ].filter(Boolean).join(" ");
+  const counter = [first];
+  const counterSpoken = [firstSpoken];
+  if (footnote && c.cause) {
+    const line = t("counter_footnote", { ref: footnote.ref, cause: CAUSE_SPOKEN[c.cause][L] });
+    counter.push(line);
+    counterSpoken.push(speechText(line, L));
+  }
+  if (missingDocs.length) {
+    const line = t("counter_missing", { docs: joinList(missingDocs, L) });
+    counter.push(line);
+    counterSpoken.push(line);
+  }
+  counter.push(t("counter_ack"));
+  counterSpoken.push(t("counter_ack"));
+  add("counter", `${t("brief_counter_intro")} ${counter.join(" ")}`, `${t("brief_counter_intro")} ${counterSpoken.join(" ")}`);
+
+  const close = ui(L, "notBankDecision");
+  const farewell = t("brief_not_alone");
+  add("close", `${close} ${farewell}`);
+
+  return {
+    lang: L,
+    bank,
+    branch: c.deceasedBranch,
+    schemes: forms,
+    amount,
+    formName: c.deceasedName,
+    last4,
+    debits,
+    bag,
+    notNeeded,
+    missing,
+    late,
+    nominee,
+    counter,
+    footnote,
+    close,
+    farewell,
+    sections,
+  };
+}
+
+/** The voice script: one request per section. */
+export function briefSpeech(b: Brief): string[] {
+  return b.sections.map((s) => s.speech);
+}

@@ -1,0 +1,1249 @@
+/**
+ * The conversation. A deterministic state machine. The family tells the story once, in their own words;
+ * Aasra writes down everything it can from that, reads the rest off the passbook, gives the verdict the
+ * moment the passbook is seen, and then asks only what is still missing. Every number the family speaks
+ * is read back digit by digit.
+ *
+ * Understanding comes from two places. The local parsers in nlu.ts always run (offline, no key). When a
+ * language model is configured, the server passes its slot guesses as `hints`; the engine prefers them
+ * for free text (names, places) and prefers the local parsers for digits, which a model can mishear or
+ * invent. Either way the same validators decide what reaches the form, and the rules engine, never the
+ * model, decides eligibility.
+ */
+import { CAUSE_SPOKEN, DOC_SPOKEN, SCHEME_SPOKEN, bankSpoken, joinList, lakh, rupeesSpoken, say, speechText, spokenTime, type CopyKey } from "./copy";
+import { cmp, formatSpoken, isISODate, type ISODate } from "./dates";
+import type { FieldId } from "./formmap";
+import {
+  asksRepeat,
+  parseAccidentNature,
+  parseAccount,
+  parseAddress,
+  parseAge,
+  parseBank,
+  parseCause,
+  parseClaimantRole,
+  parseDate,
+  parseDeceasedRole,
+  parseDocs,
+  parseFaq,
+  parseIfsc,
+  parseKyc,
+  parseMobile,
+  parseNameParts,
+  parsePlace,
+  parseStoryPlace,
+  parseTime,
+  parseYesNo,
+  saysDontKnow,
+  saysNomineePredeceased,
+  saysSameDay,
+  storyPlaceClause,
+  type FaqId,
+} from "./nlu";
+import { firstNumber, readBackDigits, readBackLetters, spokenDigits } from "./numbers";
+import { assess, buildChecklist, carryList, formsToFile, primaryScheme, type Assessment, type DocRoute } from "./rules";
+import { titleCase } from "./translit";
+import {
+  emptyClaim,
+  isAccident,
+  type CauseKind,
+  type ClaimData,
+  type DeceasedRole,
+  type DocKey,
+  type Lang,
+  type Passbook,
+  type Scheme,
+  type SlotKey,
+} from "./types";
+
+// ---------------------------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------------------------
+
+export type Step =
+  | "who"
+  | "name"
+  | "deathDate"
+  | "cause"
+  | "accidentWhen"
+  | "accidentTime"
+  | "age"
+  | "passbook"
+  | "continueAnyway"
+  | "accidentPlace"
+  | "address"
+  | "pin"
+  | "deceasedAccount"
+  | "claimantRole"
+  | "minorNominee"
+  | "claimantName"
+  | "claimantAge"
+  | "mobile"
+  | "payeeAccount"
+  | "payeeBank"
+  | "payeeIfsc"
+  | "docs"
+  | "kyc"
+  | "done"
+  | "ended";
+
+type ConfirmSlot = "deceasedAccount" | "payeeAccount" | "mobile" | "payeeIfsc" | "pin";
+
+export interface DialogueState {
+  lang: Lang;
+  step: Step;
+  claim: ClaimData;
+  passbook: Passbook | null;
+  passbookStatus: "none" | "requested" | "given" | "declined";
+  /** A number the family said, read back and waiting for a yes/no. */
+  confirm: { slot: ConfirmSlot; value: string } | null;
+  /** Steps answered with "don't know" or skipped after retries. */
+  skipped: Step[];
+  retries: number;
+  /** The deceased's name in the script it was spoken in, so the voice can say it naturally. */
+  spokenName: string | null;
+  verdictGiven: boolean;
+  includeDoubtful: boolean;
+  forms: Scheme[];
+  askedNomineeWho: boolean;
+  /** The "preferably within 30 days" note has been spoken; say it once per conversation. */
+  lateNoted: boolean;
+}
+
+export interface Utterance {
+  /** What the caption shows. */
+  text: string;
+  /** What the voice says, if different (digits read one by one). */
+  speech: string;
+}
+
+export type DialogueEvent =
+  | { type: "request_passbook" }
+  | { type: "verdict"; assessment: Assessment; forms: Scheme[]; branch: string | null }
+  | { type: "route"; scheme: Scheme; route: DocRoute }
+  | { type: "faq"; id: FaqId }
+  | { type: "done"; forms: Scheme[] }
+  | { type: "ended" };
+
+export type Expect = "speech" | "yesno" | "digits" | "passbook" | "none";
+
+export interface TurnResult {
+  state: DialogueState;
+  say: Utterance[];
+  /** Claim fields that changed this turn, for the live form's "just written" animation. */
+  filled: SlotKey[];
+  events: DialogueEvent[];
+  /** The form field being asked about, so the preview can point at it. */
+  focus: FieldId | null;
+  expect: Expect;
+  /** Words to bias the speech recogniser toward for the next answer. */
+  keyterms: string[];
+}
+
+export interface TurnOptions {
+  today: ISODate;
+  /** Slot guesses from a language model, if one is configured. Validated before use. */
+  hints?: Partial<ClaimData> | null;
+}
+
+export function initialState(lang: Lang): DialogueState {
+  return {
+    lang,
+    step: "who",
+    claim: emptyClaim(),
+    passbook: null,
+    passbookStatus: "none",
+    confirm: null,
+    skipped: [],
+    retries: 0,
+    spokenName: null,
+    verdictGiven: false,
+    includeDoubtful: false,
+    forms: [],
+    askedNomineeWho: false,
+    lateNoted: false,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------------------------
+
+/** The opening: condolence, what Aasra does, and an invitation to tell the whole story at once. */
+export function start(lang: Lang): TurnResult {
+  const state = initialState(lang);
+  const ctx = new Turn(state, "");
+  ctx.utter(say(lang, "greet"));
+  return ctx.finish();
+}
+
+/** One spoken (or typed) answer from the family. */
+export function turn(prev: DialogueState, text: string, opts: TurnOptions): TurnResult {
+  const ctx = new Turn(prev, text, opts);
+  ctx.handle();
+  return ctx.finish();
+}
+
+/** The passbook photo has been read (by the vision model, or a demo fixture). */
+export function withPassbook(prev: DialogueState, passbook: Passbook, opts: TurnOptions): TurnResult {
+  const ctx = new Turn(prev, "", opts);
+  ctx.acceptPassbook(passbook);
+  return ctx.finish();
+}
+
+/** The family switched language mid-conversation. Re-asks the current question in the new language. */
+export function switchLanguage(prev: DialogueState, lang: Lang, opts: TurnOptions): TurnResult {
+  const ctx = new Turn({ ...prev, lang }, "", opts);
+  ctx.utter(say(lang, "lang_switched"));
+  ctx.reask();
+  return ctx.finish();
+}
+
+/** A correction typed or tapped on the form. Re-runs the rules; does not move the conversation. */
+export function editSlot<K extends SlotKey>(prev: DialogueState, key: K, value: ClaimData[K], today: ISODate): DialogueState {
+  const claim = { ...prev.claim, [key]: value };
+  const state = { ...prev, claim };
+  if (state.verdictGiven) {
+    state.forms = formsToFile(assess({ claim, passbook: state.passbook }, today), { includeDoubtful: state.includeDoubtful });
+  }
+  return state;
+}
+
+export function currentAssessment(state: DialogueState, today: ISODate): Assessment {
+  return assess({ claim: state.claim, passbook: state.passbook }, today);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Step metadata
+// ---------------------------------------------------------------------------------------------
+
+const ORDER: Step[] = [
+  "who",
+  "name",
+  "deathDate",
+  "cause",
+  "accidentWhen",
+  "accidentTime",
+  "age",
+  "passbook",
+  "accidentPlace",
+  "address",
+  "pin",
+  "deceasedAccount",
+  "claimantRole",
+  "minorNominee",
+  "claimantName",
+  "claimantAge",
+  "mobile",
+  "payeeAccount",
+  "payeeBank",
+  "payeeIfsc",
+  "docs",
+  "kyc",
+];
+
+/** Questions after the verdict only matter if a form is being prepared. */
+const AFTER_VERDICT = new Set<Step>(ORDER.slice(ORDER.indexOf("accidentPlace")));
+
+const FOCUS: Partial<Record<Step, FieldId>> = {
+  who: "relationship",
+  name: "deceasedName",
+  deathDate: "deathDate",
+  cause: "cause",
+  accidentWhen: "accidentWhen",
+  accidentTime: "accidentWhen",
+  passbook: "account",
+  accidentPlace: "accidentPlace",
+  address: "address",
+  pin: "pin",
+  deceasedAccount: "account",
+  claimantRole: "nomineeName",
+  minorNominee: "nomineeName",
+  claimantName: "nomineeName",
+  claimantAge: "nomineeAge",
+  mobile: "mobile",
+  payeeAccount: "payeeAccount",
+  payeeBank: "payeeBank",
+  payeeIfsc: "payeeIfsc",
+  kyc: "kycDoc",
+  docs: "proofDoc",
+};
+
+const KEYTERMS: Partial<Record<Step, string[]>> = {
+  who: ["पति", "पत्नी", "बेटा", "पिताजी", "देहांत", "सड़क दुर्घटना", "उसी दिन", "के पास", "கணவர்", "அப்பா", "பாம்பு கடித்து"],
+  cause: ["सड़क दुर्घटना", "सांप ने काटा", "पेड़ से गिरे", "डूब गए", "करंट", "दिल का दौरा", "बीमारी", "பாம்பு கடித்து", "விபத்து"],
+  accidentWhen: ["उसी दिन", "शाम", "साढ़े सात बजे", "அதே நாள்", "மணி"],
+  accidentPlace: ["चौक", "हाईवे", "नेशनल हाईवे", "गाँव", "சாலை"],
+  address: ["गाँव", "ज़िला", "पिन कोड", "बिहार", "உத்தரப் பிரதேசம்", "மாவட்டம்", "தமிழ்நாடு"],
+  claimantRole: ["नॉमिनी", "नाबालिग", "कोई नॉमिनी नहीं", "நாமினி"],
+  payeeAccount: ["वहीं", "उसी शाखा", "same branch", "அதே கிளை"],
+  payeeBank: ["स्टेट बैंक", "उत्तर बिहार ग्रामीण बैंक", "पंजाब नेशनल बैंक", "इंडियन बैंक", "இந்தியன் வங்கி", "கனரா"],
+  payeeIfsc: ["IFSC", "ज़ीरो", "डबल"],
+  kyc: ["आधार", "वोटर कार्ड", "मनरेगा जॉब कार्ड", "ஆதார்", "வாக்காளர் அட்டை"],
+  docs: ["मृत्यु प्रमाण पत्र", "एफआईआर", "पोस्टमार्टम रिपोर्ट", "अस्पताल का पर्चा", "இறப்புச் சான்றிதழ்", "மருத்துவமனை"],
+};
+
+const DIGIT_STEPS = new Set<Step>(["pin", "deceasedAccount", "mobile", "payeeAccount", "payeeIfsc"]);
+
+/** Optional or "bank can fill" steps: "don't know" moves on instead of asking again. */
+const SKIPPABLE = new Set<Step>(["age", "accidentTime", "accidentPlace", "pin", "claimantAge", "payeeBank", "payeeIfsc", "kyc", "deceasedAccount"]);
+
+const MAX_RETRIES = 2;
+
+const ROLE_PHRASE: Record<Lang, Record<DeceasedRole, string>> = {
+  hi: {
+    husband: "आपके पति", wife: "आपकी पत्नी", son: "आपके बेटे", daughter: "आपकी बेटी", father: "आपके पिताजी", mother: "आपकी माँ",
+    brother: "आपके भाई", sister: "आपकी बहन", father_in_law: "आपके ससुर जी", mother_in_law: "आपकी सास", other: "उन",
+  },
+  en: {
+    husband: "your husband", wife: "your wife", son: "your son", daughter: "your daughter", father: "your father", mother: "your mother",
+    brother: "your brother", sister: "your sister", father_in_law: "your father-in-law", mother_in_law: "your mother-in-law", other: "they",
+  },
+  ta: {
+    husband: "உங்கள் கணவர்", wife: "உங்கள் மனைவி", son: "உங்கள் மகன்", daughter: "உங்கள் மகள்", father: "உங்கள் அப்பா", mother: "உங்கள் அம்மா",
+    brother: "உங்கள் சகோதரர்", sister: "உங்கள் சகோதரி", father_in_law: "உங்கள் மாமனார்", mother_in_law: "உங்கள் மாமியார்", other: "அவர்",
+  },
+};
+
+const ILLNESS_DETAIL: Array<[string, string[]]> = [
+  ["heart attack", ["दिल का दौरा", "हार्ट अटैक", "हार्ट", "heart attack", "heart", "மாரடைப்பு"]],
+  ["cancer", ["कैंसर", "cancer", "புற்றுநோய்"]],
+  ["tuberculosis", ["टीबी", "tb", "tuberculosis", "காசநோய்"]],
+  ["kidney failure", ["किडनी", "kidney", "சிறுநீரக"]],
+  ["stroke", ["लकवा", "स्ट्रोक", "stroke", "பக்கவாதம்"]],
+  ["fever", ["बुखार", "fever", "காய்ச்சல்"]],
+  ["jaundice", ["पीलिया", "jaundice", "மஞ்சள் காமாலை"]],
+];
+
+/**
+ * The deceased as Aasra says them in the conversation language: the name in the script it was spoken
+ * in (with "जी" in Hindi), else the form's Latin spelling, else the relation ("your husband").
+ */
+export function deceasedSpoken(s: Pick<DialogueState, "lang" | "claim" | "spokenName">): string {
+  const { lang, claim, spokenName } = s;
+  const script = lang === "hi" ? /[ऀ-ॿ]/ : lang === "ta" ? /[஀-௿]/ : /^[\x00-\x7F]+$/;
+  const name = spokenName && script.test(spokenName) ? spokenName : claim.deceasedName;
+  if (name) return lang === "hi" ? `${name} जी` : name;
+  return ROLE_PHRASE[lang][claim.deceasedRole ?? "other"];
+}
+
+// ---------------------------------------------------------------------------------------------
+// A single turn
+// ---------------------------------------------------------------------------------------------
+
+class Turn {
+  s: DialogueState;
+  text: string;
+  today: ISODate;
+  hints: Partial<ClaimData>;
+  out: Utterance[] = [];
+  events: DialogueEvent[] = [];
+  private before: ClaimData;
+  private expectOverride: Expect | null = null;
+
+  constructor(prev: DialogueState, text: string, opts?: TurnOptions) {
+    this.s = { ...prev, claim: { ...prev.claim }, skipped: [...prev.skipped], forms: [...prev.forms] };
+    this.text = text.trim();
+    this.today = opts?.today ?? new Date().toISOString().slice(0, 10);
+    this.hints = opts?.hints ?? {};
+    this.before = prev.claim;
+  }
+
+  get lang() {
+    return this.s.lang;
+  }
+
+  utter(text: string, speech?: string) {
+    this.out.push({ text, speech: speech ?? speechText(text, this.lang) });
+  }
+
+  sayKey(key: CopyKey, vars: Record<string, string | number> = {}) {
+    this.utter(say(this.lang, key, vars));
+  }
+
+  set<K extends SlotKey>(key: K, value: ClaimData[K]) {
+    this.s.claim[key] = value;
+  }
+
+  /** The deceased, as the voice should say them: their name if known, else "your husband". */
+  who(): string {
+    return deceasedSpoken(this.s);
+  }
+
+  // ------------------------------------------------------------------ main dispatch
+
+  handle() {
+    const t = this.text;
+    if (!t) {
+      this.reask();
+      return;
+    }
+    if (this.s.step === "done" || this.s.step === "ended") {
+      const faq = parseFaq(t);
+      if (faq) this.answerFaq(faq, false);
+      else this.sayKey(this.s.step === "done" ? "done_again" : "ended_again");
+      return;
+    }
+    if (this.s.confirm) {
+      this.handleConfirm();
+      return;
+    }
+    if (asksRepeat(t) && !this.looksLikeAnswer()) {
+      this.reask();
+      return;
+    }
+    const faq = parseFaq(t);
+    if (faq && !this.looksLikeAnswer()) {
+      this.answerFaq(faq, true);
+      return;
+    }
+    const ok = this.fillStep(this.s.step);
+    if (ok === "wait") return;
+    if (ok) {
+      this.s.retries = 0;
+      this.advance();
+    } else if (saysDontKnow(t) && SKIPPABLE.has(this.s.step)) {
+      this.skip(this.s.step);
+      this.sayKey("skip_ok");
+      this.advance();
+    } else {
+      this.retry();
+    }
+  }
+
+  /** True if the utterance already answers the current question, so a stray "what"/"again" is not an interrupt. */
+  private looksLikeAnswer(): boolean {
+    const t = this.text;
+    switch (this.s.step) {
+      case "who":
+        return !!parseDeceasedRole(t);
+      case "cause":
+        return !!parseCause(t);
+      case "docs":
+        return parseDocs(t).have.length + parseDocs(t).missing.length > 0;
+      case "deathDate":
+        return !!parseDate(t, this.today);
+      default:
+        return DIGIT_STEPS.has(this.s.step) ? spokenDigits(t).length >= 4 : false;
+    }
+  }
+
+  private retry() {
+    this.s.retries++;
+    if (this.s.retries > MAX_RETRIES && this.s.step !== "who" && this.s.step !== "passbook" && this.s.step !== "continueAnyway") {
+      // Never trap a grieving family in a loop: the bank can fill a missing line by hand.
+      this.skip(this.s.step);
+      this.s.retries = 0;
+      this.sayKey("skip_ok");
+      this.advance();
+      return;
+    }
+    this.sayKey(this.s.retries === 1 ? "not_understood" : "say_again");
+    this.reask();
+  }
+
+  private skip(step: Step) {
+    if (!this.s.skipped.includes(step)) this.s.skipped.push(step);
+  }
+
+  private answerFaq(id: FaqId, resume: boolean) {
+    this.events.push({ type: "faq", id });
+    this.sayKey(`faq_${id}` as CopyKey);
+    if (resume) {
+      this.sayKey("back_to");
+      this.reask();
+    }
+  }
+
+  // ------------------------------------------------------------------ slot filling
+
+  /** Returns true when the step's slot was filled, "wait" when it asked a follow-up itself. */
+  private fillStep(step: Step): boolean | "wait" {
+    const t = this.text;
+    const c = this.s.claim;
+    const h = this.hints;
+    switch (step) {
+      case "who": {
+        const r = parseDeceasedRole(t) ?? (h.deceasedRole ? { role: h.deceasedRole, relation: h.relation ?? null, matched: "" } : null);
+        if (!r) return false;
+        this.set("deceasedRole", r.role);
+        if (r.relation) this.set("relation", r.relation);
+        // Aasra invites the whole story at once: who, name, date, what happened, when, where, age.
+        this.takeName(r.matched || null, false);
+        this.takeDate();
+        this.takeCause();
+        const age = parseAge(t);
+        if (age != null) this.set("deceasedAge", age);
+        const accident = isAccident(this.s.claim.cause);
+        if (accident && this.s.claim.deathDate && saysSameDay(t)) {
+          this.set("accidentSameDay", true);
+          this.set("accidentDate", this.s.claim.deathDate);
+        }
+        const time = accident ? parseTime(t) : null;
+        if (time) this.set("accidentTime", time);
+        const place = accident ? (h.accidentPlace?.trim() || parseStoryPlace(t)) : null;
+        if (place) this.set("accidentPlace", place);
+        this.recap(place && !h.accidentPlace ? storyPlaceClause(t) : place);
+        return true;
+      }
+      case "name":
+        return this.takeName(null, true);
+      case "deathDate":
+        return this.takeDate();
+      case "cause": {
+        if (this.takeCause()) return true;
+        if (saysDontKnow(t)) {
+          this.set("cause", "unknown");
+          return true;
+        }
+        return false;
+      }
+      case "accidentWhen": {
+        const time = parseTime(t);
+        if (saysSameDay(t)) {
+          this.set("accidentSameDay", true);
+          this.set("accidentDate", c.deathDate);
+        } else {
+          const d = parseDate(t, this.today);
+          if (d && (!c.deathDate || cmp(d, c.deathDate) <= 0)) {
+            this.set("accidentDate", d);
+            this.set("accidentSameDay", d === c.deathDate);
+          } else if (!time) {
+            return false;
+          } else {
+            // Only a time: assume the same day, which is what people mean when they skip the date.
+            this.set("accidentSameDay", true);
+            this.set("accidentDate", c.deathDate);
+          }
+        }
+        if (time) this.set("accidentTime", time);
+        else if (saysDontKnow(t)) this.skip("accidentTime");
+        return true;
+      }
+      case "accidentTime": {
+        const time = parseTime(t);
+        if (!time) return false;
+        this.set("accidentTime", time);
+        return true;
+      }
+      case "age": {
+        const a = parseAge(t) ?? firstNumber(t, 1, 110) ?? (h.deceasedAge && h.deceasedAge > 0 && h.deceasedAge < 111 ? h.deceasedAge : null);
+        if (a == null) return false;
+        this.set("deceasedAge", a);
+        return true;
+      }
+      case "passbook": {
+        const yn = parseYesNo(t);
+        if (yn === false || /(नहीं है|नहीं मिल|खो गई|no passbook|lost|இல்லை)/i.test(t)) {
+          this.s.passbookStatus = "declined";
+          this.sayKey("no_passbook");
+          return true;
+        }
+        this.s.passbookStatus = "requested";
+        this.sayKey("passbook_go");
+        this.events.push({ type: "request_passbook" });
+        this.expectOverride = "passbook";
+        return "wait";
+      }
+      case "continueAnyway": {
+        const yn = parseYesNo(t);
+        if (yn == null) return false;
+        if (yn) {
+          this.s.includeDoubtful = true;
+          this.s.forms = formsToFile(currentAssessment(this.s, this.today), { includeDoubtful: true });
+          if (!this.s.forms.length) {
+            this.sayKey("end_kind");
+            this.end();
+            return "wait";
+          }
+          this.sayKey("ack");
+          this.s.step = "accidentPlace"; // leave continueAnyway; advance() picks the next open question
+          return true;
+        }
+        this.sayKey("end_kind");
+        this.end();
+        return "wait";
+      }
+      case "accidentPlace": {
+        const p = (h.accidentPlace && h.accidentPlace.trim()) || parsePlace(t);
+        if (!p) return false;
+        this.set("accidentPlace", p);
+        return true;
+      }
+      case "address": {
+        const parts = parseAddress(t);
+        const village = h.village ?? parts.village;
+        if (!village && !parts.district) return false;
+        if (village) this.set("village", titleCase(village));
+        if (h.district ?? parts.district) this.set("district", titleCase((h.district ?? parts.district)!));
+        if (h.state ?? parts.state) this.set("state", (h.state ?? parts.state)!);
+        if (parts.pin) this.set("pin", parts.pin);
+        this.set("address", composeAddress(this.s.claim));
+        return true;
+      }
+      case "pin": {
+        const d = spokenDigits(t);
+        if (!/^[1-9]\d{5}$/.test(d)) return false;
+        this.askConfirm("pin", d);
+        return "wait";
+      }
+      case "deceasedAccount": {
+        const d = parseAccount(t);
+        if (!d) return false;
+        this.askConfirm("deceasedAccount", d);
+        return "wait";
+      }
+      case "claimantRole": {
+        if (saysNomineePredeceased(t)) {
+          this.set("nomineePredeceased", true);
+          this.set("claimantRole", "legal_heir");
+          this.sayKey("legal_heir_note");
+          return true;
+        }
+        const role = parseClaimantRole(t) ?? (h.claimantRole ?? null);
+        if (!role) {
+          if (parseYesNo(t) === false && !this.s.askedNomineeWho) {
+            this.s.askedNomineeWho = true;
+            this.sayKey("ask_who_nominee");
+            return "wait";
+          }
+          return false;
+        }
+        this.set("claimantRole", role);
+        if (role === "appointee") this.sayKey("appointee_note");
+        else if (role === "legal_heir") this.sayKey("legal_heir_note");
+        else if (role === "unknown") this.sayKey("unknown_nominee_note");
+        else this.sayKey("ack");
+        return true;
+      }
+      case "minorNominee": {
+        const n = parseNameParts(t);
+        const name = h.minorNomineeName ?? n?.latin ?? null;
+        if (!name) return false;
+        this.set("minorNomineeName", name);
+        const age = parseAge(t) ?? firstNumber(t, 0, 17) ?? h.minorNomineeAge ?? null;
+        if (age != null && age < 18) this.set("minorNomineeAge", age);
+        return true;
+      }
+      case "claimantName": {
+        const n = parseNameParts(t);
+        const name = (h.claimantName && h.claimantName.trim()) || n?.latin || null;
+        if (!name) return false;
+        this.set("claimantName", name);
+        // "मेरा नाम सुनीता देवी है, उम्र बयालीस साल"
+        const age = parseAge(t);
+        if (age != null && age >= 18) this.set("claimantAge", age);
+        return true;
+      }
+      case "claimantAge": {
+        const a = parseAge(t) ?? firstNumber(t, 18, 110) ?? (h.claimantAge && h.claimantAge >= 18 ? h.claimantAge : null);
+        if (a == null) return false;
+        this.set("claimantAge", a);
+        return true;
+      }
+      case "mobile": {
+        const m = parseMobile(t);
+        if (!m) return false;
+        this.askConfirm("mobile", m);
+        return "wait";
+      }
+      case "payeeAccount": {
+        // "मेरा खाता भी वहीं है": the same branch has the same bank and IFSC, both already on the passbook.
+        const pb = this.s.passbook;
+        if (/(वही|उसी|same|அதே)/i.test(t) && pb && c.deceasedBank) {
+          this.set("payeeBank", c.deceasedBank);
+          if (pb.ifsc && !/(दूसरी|अलग|other|different|வேறு)/i.test(t)) this.set("payeeIfsc", pb.ifsc);
+        }
+        const d = parseAccount(t);
+        if (!d) {
+          if (c.payeeBank && this.s.claim.payeeBank !== this.before.payeeBank) {
+            this.sayKey("ask_payee_digits");
+            return "wait";
+          }
+          return false;
+        }
+        this.askConfirm("payeeAccount", d);
+        return "wait";
+      }
+      case "payeeBank": {
+        if (/(वही|उसी|same|அதே)/i.test(t) && c.deceasedBank) {
+          this.set("payeeBank", c.deceasedBank);
+          return true;
+        }
+        const b = parseBank(t) ?? (h.payeeBank && h.payeeBank.trim()) ?? null;
+        if (!b) return false;
+        this.set("payeeBank", b);
+        return true;
+      }
+      case "payeeIfsc": {
+        const code = parseIfsc(t) ?? (h.payeeIfsc && /^[A-Z]{4}0[A-Z0-9]{6}$/.test(h.payeeIfsc.toUpperCase()) ? h.payeeIfsc.toUpperCase() : null);
+        if (!code) return false;
+        this.askConfirm("payeeIfsc", code);
+        return "wait";
+      }
+      case "kyc": {
+        const k = parseKyc(t) ?? h.kycDoc ?? null;
+        if (!k) return false;
+        this.set("kycDoc", k);
+        return true;
+      }
+      case "docs":
+        return this.takeDocs();
+      default:
+        return false;
+    }
+  }
+
+  /** After the story: say back what was written, so the family hears that they were understood. */
+  private recap(spokenPlace: string | null) {
+    const c = this.s.claim;
+    const L = this.lang;
+    const facts: string[] = [];
+    if (c.deceasedName) facts.push(this.who());
+    if (c.deathDate) facts.push(formatSpoken(c.deathDate, L));
+    if (c.cause) {
+      const detail = L === "en" && c.causeText?.startsWith("Illness (") ? `a ${c.causeText.slice(9, -1)}` : null;
+      const cause = detail ?? CAUSE_SPOKEN[c.cause]?.[L];
+      if (cause) facts.push(L === "hi" ? `${cause} से` : cause);
+    }
+    if (c.accidentTime) facts.push(spokenTime(c.accidentTime, L));
+    if (spokenPlace) facts.push(spokenPlace);
+    if (c.deceasedAge != null) facts.push(say(L, "age_years", { n: c.deceasedAge }));
+    if (facts.length < 3) return this.sayKey("ack_soft");
+    this.sayKey("recap", { facts: facts.join(", ") });
+  }
+
+  private takeName(after: string | null, required: boolean): boolean {
+    const n = parseNameParts(this.text, after ? { after } : {});
+    const hint = this.hints.deceasedName?.trim();
+    const latin = hint || n?.latin;
+    if (!latin) return false;
+    // At the opening turn only accept a name that came after the relation word (or from the model),
+    // so "मेरे पति का देहांत हो गया" does not turn a verb into a name.
+    if (!required && !hint && !after) return false;
+    this.set("deceasedName", latin);
+    this.s.spokenName = n?.spoken ?? null;
+    return true;
+  }
+
+  private takeDate(): boolean {
+    const d = parseDate(this.text, this.today) ?? (isISODate(this.hints.deathDate) ? this.hints.deathDate : null);
+    if (!d || cmp(d, this.today) > 0) return false;
+    this.set("deathDate", d);
+    return true;
+  }
+
+  private takeCause(): boolean {
+    const cause: CauseKind | null = parseCause(this.text) ?? (this.hints.cause && this.hints.cause !== "unknown" ? this.hints.cause : null);
+    if (!cause) return false;
+    this.set("cause", cause);
+    if (isAccident(cause)) {
+      const nature = this.hints.accidentNature?.trim() || parseAccidentNature(this.text, cause, this.s.claim.deceasedRole);
+      if (nature) {
+        this.set("accidentNature", nature);
+        this.set("causeText", nature);
+      }
+    } else if (cause === "illness") {
+      const n = this.text.toLowerCase();
+      const found = ILLNESS_DETAIL.find(([, ws]) => ws.some((w) => n.includes(w.toLowerCase())));
+      this.set("causeText", found ? `Illness (${found[0]})` : (this.hints.causeText?.trim() || null));
+    }
+    return true;
+  }
+
+  private takeDocs(): boolean {
+    const route = this.primaryRoute();
+    const t = this.text;
+    const parsed = parseDocs(t);
+    const have = new Set<DocKey>(this.s.claim.docsHave ?? []);
+    const yn = parseYesNo(t);
+    const routeDocs: DocKey[] =
+      route?.id === "hospital_record" ? ["hospital_record"] : route?.id === "proof_only" ? ["death_certificate"] : ["death_certificate", "fir", "postmortem"];
+    if (parsed.all) routeDocs.forEach((k) => have.add(k));
+    parsed.have.forEach((k) => have.add(k));
+    parsed.missing.forEach((k) => have.delete(k));
+    // A bare "yes" to "do you have the hospital record?" means the one item asked about.
+    if (!parsed.have.length && !parsed.missing.length && !parsed.all) {
+      if (yn === true && routeDocs.length === 1) have.add(routeDocs[0]);
+      else if (yn == null && !saysDontKnow(t)) return false;
+    }
+    // "मृत्यु प्रमाण पत्र, एफआईआर और मेरा आधार कार्ड है": the ID card often comes in the same breath.
+    const kyc = parseKyc(t) ?? this.hints.kycDoc ?? null;
+    if (kyc && !this.s.claim.kycDoc) this.set("kycDoc", kyc);
+    if (this.s.claim.kycDoc) have.add("kyc");
+    this.set("docsHave", [...have]);
+    return true;
+  }
+
+  // ------------------------------------------------------------------ confirmations
+
+  private askConfirm(slot: ConfirmSlot, value: string) {
+    this.s.confirm = { slot, value };
+    const { caption, spoken } = readback(slot, value, this.lang);
+    this.utter(say(this.lang, "confirm_digits", { spoken: caption }), say(this.lang, "confirm_digits", { spoken }));
+  }
+
+  private handleConfirm() {
+    const conf = this.s.confirm!;
+    const t = this.text;
+    const yn = parseYesNo(t);
+    if (yn === true) {
+      this.commitConfirm(conf.slot, conf.value);
+      this.s.confirm = null;
+      this.s.retries = 0;
+      this.sayKey("confirmed");
+      this.advance();
+      return;
+    }
+    // "नहीं, तीन आठ चार..." : a correction in the same breath.
+    const corrected = this.parseConfirmSlot(conf.slot, t);
+    if (corrected && corrected !== conf.value) {
+      this.askConfirm(conf.slot, corrected);
+      return;
+    }
+    if (yn === false) {
+      this.s.confirm = null;
+      this.sayKey("say_again");
+      this.reask();
+      return;
+    }
+    this.sayKey("yes_no_hint");
+    const { caption, spoken } = readback(conf.slot, conf.value, this.lang);
+    this.utter(say(this.lang, "confirm_digits", { spoken: caption }), say(this.lang, "confirm_digits", { spoken }));
+  }
+
+  private parseConfirmSlot(slot: ConfirmSlot, t: string): string | null {
+    switch (slot) {
+      case "deceasedAccount":
+      case "payeeAccount":
+        return parseAccount(t);
+      case "mobile":
+        return parseMobile(t);
+      case "payeeIfsc":
+        return parseIfsc(t);
+      case "pin": {
+        const d = spokenDigits(t);
+        return /^[1-9]\d{5}$/.test(d) ? d : null;
+      }
+    }
+  }
+
+  private commitConfirm(slot: ConfirmSlot, value: string) {
+    this.set(slot, value);
+    if (slot === "pin") this.set("address", composeAddress(this.s.claim));
+  }
+
+  // ------------------------------------------------------------------ passbook and verdict
+
+  acceptPassbook(pb: Passbook) {
+    this.s.passbook = pb;
+    this.s.passbookStatus = "given";
+    this.sayKey("passbook_seen");
+    const c = this.s.claim;
+    if (pb.holderName) {
+      const holder = titleCase(pb.holderName);
+      const first = (s: string) => s.split(/\s+/)[0]?.toLowerCase();
+      if (!c.deceasedName || first(c.deceasedName) === first(holder)) {
+        if (c.deceasedName && c.deceasedName !== holder) this.sayKey("name_from_passbook");
+        this.set("deceasedName", holder);
+      }
+    }
+    if (pb.bankName && !c.deceasedBank) this.set("deceasedBank", pb.bankName);
+    if (pb.branch && !c.deceasedBranch) this.set("deceasedBranch", pb.branch);
+    // What is printed on the passbook goes straight onto the form, without asking the family to confirm
+    // it aloud: they can see it on the form, and the bank checks it against its own record anyway.
+    if (pb.accountNumber && !c.deceasedAccount) this.set("deceasedAccount", pb.accountNumber);
+    if (pb.address && !c.address && !c.village) {
+      const parts = parseAddress(pb.address);
+      this.set("address", pb.address);
+      if (parts.village) this.set("village", titleCase(parts.village));
+      if (parts.district) this.set("district", titleCase(parts.district));
+      if (parts.state) this.set("state", parts.state);
+      if (parts.pin) this.set("pin", parts.pin);
+    }
+    if (this.s.step === "passbook") this.advance();
+  }
+
+  private giveVerdict() {
+    const a = currentAssessment(this.s, this.today);
+    this.s.verdictGiven = true;
+    this.s.forms = formsToFile(a);
+    const c = this.s.claim;
+    const branch = c.deceasedBank ? [c.deceasedBank, c.deceasedBranch].filter(Boolean).join(", ") : null;
+    this.events.push({ type: "verdict", assessment: a, forms: this.s.forms, branch });
+    const L = this.lang;
+    const dec = (s: Scheme) => a.decisions.find((d) => d.scheme === s)!;
+    const eligible = a.decisions.filter((d) => d.verdict === "eligible");
+    const checkBank = a.decisions.filter((d) => d.verdict === "check_with_bank");
+
+    if (a.headline === "go_to_bank") {
+      const debits = eligible.map((d) => d.cover?.debit).filter((d): d is NonNullable<typeof d> => !!d);
+      if (debits.length) {
+        const dates = [...new Set(debits.map((d) => d.txn.date))];
+        const amounts = joinList(debits.map((d) => rupeesSpoken(d.amount, L)), L);
+        this.sayKey("v_found_debits", { n: this.who(), date: formatSpoken(dates[0], L), amounts });
+        const cov = eligible[0].cover!;
+        this.sayKey("v_cover_window", {
+          from: formatSpoken(cov.coverFrom!, L),
+          to: formatSpoken(cov.coverTo!, L),
+          event: formatSpoken(cov.eventDate, L),
+        });
+      }
+      const cause = CAUSE_SPOKEN[this.s.claim.cause ?? "other_accident"]?.[L] ?? "";
+      if (eligible.length === 2) {
+        this.sayKey("v_amount_both", { cause, total: lakh(a.totalLikely, L) });
+      } else if (eligible[0].scheme === "PMJJBY" && dec("PMSBY").reasons.some((r) => r.code === "not_accident")) {
+        this.sayKey("v_amount_pmjjby_only");
+      } else {
+        this.sayKey("v_amount_single", { scheme: SCHEME_SPOKEN[eligible[0].scheme][L], total: lakh(eligible[0].amount, L) });
+        const other = a.decisions.find((d) => d !== eligible[0])!;
+        if (other.verdict === "not_payable" || other.verdict === "unlikely") {
+          this.sayKey("v_other_not", { scheme: SCHEME_SPOKEN[other.scheme][L], why: this.why(other.reasons.map((r) => r.code), other.scheme) });
+        }
+      }
+      if (eligible.some((d) => d.reasons.some((r) => r.code === "lien_accident_ok"))) this.sayKey("v_lien_accident");
+      for (const d of checkBank) this.sayKey("v_check_bank", { scheme: SCHEME_SPOKEN[d.scheme][L] });
+    } else if (a.headline === "ask_bank_first") {
+      for (const d of checkBank) this.sayKey("v_check_bank", { scheme: SCHEME_SPOKEN[d.scheme][L] });
+      for (const d of a.decisions.filter((x) => x.verdict === "not_payable" || x.verdict === "unlikely")) {
+        this.sayKey("v_other_not", { scheme: SCHEME_SPOKEN[d.scheme][L], why: this.why(d.reasons.map((r) => r.code), d.scheme) });
+      }
+    } else if (a.headline === "do_not_travel") {
+      this.doNotTravel(a);
+      return;
+    }
+    if ((a.headline === "go_to_bank" || a.headline === "ask_bank_first") && this.s.passbookStatus === "given") {
+      // Where to go, by name, and how little is left to ask.
+      if (c.deceasedBank && c.deceasedBranch) this.sayKey("v_go_branch", { bank: bankSpoken(c.deceasedBank, L), branch: c.deceasedBranch });
+      else if (c.deceasedBank) this.sayKey("v_go_bank", { bank: bankSpoken(c.deceasedBank, L) });
+      // Only claim what actually came off the passbook.
+      const pb = this.s.passbook;
+      this.sayKey(pb?.accountNumber || pb?.address ? "v_rest" : "v_rest_short");
+    }
+    if (a.headline === "keep_talking") {
+      // No passbook: "no_passbook" has explained already. Still say plainly which scheme the rules exclude.
+      for (const d of a.decisions.filter((x) => x.verdict === "not_payable")) {
+        this.sayKey("v_other_not", { scheme: SCHEME_SPOKEN[d.scheme][L], why: this.why(d.reasons.map((r) => r.code), d.scheme) });
+      }
+    }
+    if (a.lateNote) this.noteLate();
+  }
+
+  private noteLate() {
+    if (this.s.lateNoted) return;
+    this.s.lateNoted = true;
+    this.sayKey("late_note");
+  }
+
+  private doNotTravel(a: Assessment) {
+    const L = this.lang;
+    const lapsed = a.decisions.find((d) => d.cover?.status === "lapsed");
+    const notFound = a.decisions.find((d) => d.cover?.status === "not_found");
+    if (lapsed?.cover?.debit) {
+      const cov = lapsed.cover;
+      // Say the bounces as the passbook shows them: one date, or "in 2025 and 2026" when it kept failing.
+      const bounced = [...cov.failedDebits].sort((x, y) => cmp(y.date, x.date));
+      const years = [...new Set(bounced.map((t) => t.date.slice(0, 4)))].sort();
+      const failed =
+        years.length > 1
+          ? say(L, "v_failed_debit_years", { years: joinList(years, L) })
+          : bounced.length
+            ? say(L, "v_failed_debit", { date: formatSpoken(bounced[0].date, L) })
+            : "";
+      this.sayKey("v_do_not_travel_lapsed", {
+        last: formatSpoken(cov.debit!.txn.date, L),
+        failed,
+        year: cov.coverYear.label,
+      });
+    } else if (notFound) {
+      this.sayKey("v_do_not_travel_notfound", { event: formatSpoken(notFound.cover!.eventDate, L) });
+    } else {
+      const why = a.decisions.map((d) => this.why(d.reasons.map((r) => r.code), d.scheme)).filter(Boolean);
+      this.sayKey("v_do_not_travel_rules", { why: [...new Set(why)].join(" ") });
+      this.sayKey("end_kind");
+      this.end();
+      return;
+    }
+    // Lapsed / not found: the bank's record could still differ (another account). Offer, never push.
+    const salvageable = formsToFile(a, { includeDoubtful: true }).length > 0;
+    if (salvageable) {
+      this.sayKey("offer_continue");
+      this.s.step = "continueAnyway";
+    } else {
+      this.sayKey("end_kind");
+      this.end();
+    }
+  }
+
+  private why(codes: string[], scheme: Scheme): string {
+    const L = this.lang;
+    if (codes.includes("not_accident")) return say(L, "why_not_accident");
+    if (codes.includes("lien")) return say(L, "why_lien");
+    if (codes.includes("age_cap")) return say(L, "why_age", { scheme: SCHEME_SPOKEN[scheme][L], cap: scheme === "PMSBY" ? 70 : 55 });
+    if (codes.includes("cover_not_started")) return say(L, "why_not_started");
+    if (codes.includes("cover_lapsed")) return say(L, "why_lapsed");
+    if (codes.includes("not_found")) return say(L, "why_not_found");
+    return "";
+  }
+
+  private end() {
+    this.s.step = "ended";
+    this.s.confirm = null;
+    this.events.push({ type: "ended" });
+  }
+
+  // ------------------------------------------------------------------ flow
+
+  private applies(step: Step): boolean {
+    const c = this.s.claim;
+    if (AFTER_VERDICT.has(step) && !this.s.forms.length) return false;
+    switch (step) {
+      case "accidentWhen":
+        return isAccident(c.cause);
+      case "accidentTime":
+        return isAccident(c.cause) && !!c.accidentDate;
+      case "accidentPlace":
+        return isAccident(c.cause) && this.s.forms.includes("PMSBY");
+      case "minorNominee":
+        return c.claimantRole === "appointee";
+      default:
+        return true;
+    }
+  }
+
+  private isDone(step: Step): boolean {
+    const c = this.s.claim;
+    if (this.s.skipped.includes(step)) return true;
+    switch (step) {
+      case "who":
+        return !!c.deceasedRole;
+      case "name":
+        return !!c.deceasedName;
+      case "deathDate":
+        return !!c.deathDate;
+      case "cause":
+        return !!c.cause;
+      case "accidentWhen":
+        return c.accidentSameDay != null || !!c.accidentDate;
+      case "accidentTime":
+        return !!c.accidentTime;
+      case "age":
+        return c.deceasedAge != null;
+      case "passbook":
+        return this.s.passbookStatus === "given" || this.s.passbookStatus === "declined";
+      case "accidentPlace":
+        return !!c.accidentPlace;
+      case "address":
+        return !!c.village || !!c.district || !!c.address;
+      case "pin":
+        return !!c.pin;
+      case "deceasedAccount":
+        return !!c.deceasedAccount;
+      case "claimantRole":
+        return !!c.claimantRole;
+      case "minorNominee":
+        return !!c.minorNomineeName;
+      case "claimantName":
+        return !!c.claimantName;
+      case "claimantAge":
+        return c.claimantAge != null;
+      case "mobile":
+        return !!c.mobile;
+      case "payeeAccount":
+        return !!c.payeeAccount;
+      case "payeeBank":
+        return !!c.payeeBank;
+      case "payeeIfsc":
+        return !!c.payeeIfsc;
+      case "kyc":
+        return !!c.kycDoc;
+      case "docs":
+        return c.docsHave != null;
+      default:
+        return true;
+    }
+  }
+
+  /** Moves to the next open question, giving the verdict on the way past the passbook. */
+  advance() {
+    if (this.s.step === "ended" || this.s.step === "continueAnyway" && !this.s.includeDoubtful) return;
+    for (const step of ORDER) {
+      if (step === "accidentPlace" && !this.s.verdictGiven) {
+        this.giveVerdict();
+        if ((this.s.step as Step) === "ended" || (this.s.step as Step) === "continueAnyway") return;
+      }
+      if (!this.applies(step) || this.isDone(step)) continue;
+      if (this.s.step !== step) this.s.retries = 0;
+      this.s.step = step;
+      this.ask(step);
+      return;
+    }
+    if (!this.s.verdictGiven) {
+      this.giveVerdict();
+      if ((this.s.step as Step) === "ended" || (this.s.step as Step) === "continueAnyway") return;
+    }
+    this.finishClaim();
+  }
+
+  /** Repeats the question for the current step (after an FAQ, a "say again", or a language switch). */
+  reask() {
+    const st = this.s.step;
+    if (this.s.confirm) {
+      const { caption, spoken } = readback(this.s.confirm.slot, this.s.confirm.value, this.lang);
+      this.utter(say(this.lang, "confirm_digits", { spoken: caption }), say(this.lang, "confirm_digits", { spoken }));
+      return;
+    }
+    if (st === "done") return this.sayKey("done_again");
+    if (st === "ended") return this.sayKey("ended_again");
+    if (st === "continueAnyway") return this.sayKey("offer_continue");
+    if (st === "claimantRole" && this.s.askedNomineeWho) return this.sayKey("ask_who_nominee");
+    this.ask(st);
+  }
+
+  private ask(step: Step) {
+    const L = this.lang;
+    const c = this.s.claim;
+    const pb = this.s.passbook;
+    switch (step) {
+      case "who":
+        return this.sayKey("ask_who");
+      case "name":
+        return this.sayKey("ask_name");
+      case "deathDate":
+        return this.sayKey("ask_deathDate", { n: this.who() });
+      case "cause":
+        return this.sayKey("ask_cause");
+      case "accidentWhen":
+        return this.sayKey("ask_accidentWhen");
+      case "accidentTime":
+        return this.sayKey("ask_accident_time_only");
+      case "age":
+        return this.sayKey("ask_age", { n: this.who() });
+      case "passbook":
+        this.events.push({ type: "request_passbook" });
+        this.expectOverride = "passbook";
+        return this.sayKey("ask_passbook", { n: this.who() });
+      case "accidentPlace":
+        return this.sayKey("ask_accidentPlace");
+      case "address":
+        return this.sayKey("ask_address");
+      case "pin":
+        return this.sayKey("ask_pin");
+      case "deceasedAccount":
+        return this.sayKey("ask_deceasedAccount", { n: this.who() });
+      case "claimantRole":
+        return this.sayKey("ask_claimantRole");
+      case "minorNominee":
+        return this.sayKey("ask_minorNominee");
+      case "claimantName":
+        return this.sayKey("ask_claimantName");
+      case "claimantAge":
+        return this.sayKey("ask_claimantAge");
+      case "mobile":
+        return this.sayKey("ask_mobile");
+      case "payeeAccount":
+        if (pb && c.deceasedBank) {
+          const where = c.deceasedBranch ? say(L, "branch_of", { bank: bankSpoken(c.deceasedBank, L), branch: c.deceasedBranch }) : bankSpoken(c.deceasedBank, L);
+          return this.sayKey("ask_payeeAccount_same", { where });
+        }
+        return this.sayKey("ask_payeeAccount");
+      case "payeeBank":
+        return this.sayKey("ask_payeeBank");
+      case "payeeIfsc":
+        return this.sayKey("ask_payeeIfsc");
+      case "kyc":
+        return this.sayKey("ask_kyc");
+      case "docs": {
+        const route = this.primaryRoute();
+        if (route) {
+          this.events.push({ type: "route", scheme: primaryScheme(this.s.forms), route });
+        }
+        if (route?.id === "hospital_record") {
+          this.sayKey("route_hospital");
+          this.sayKey("ask_docs_hospital_record", { cause: CAUSE_SPOKEN[c.cause!]?.[L] ?? "" });
+        } else if (route?.id === "proof_only") this.sayKey("ask_docs_proof_only");
+        else this.sayKey("ask_docs_proof_fir_pm");
+        if (!c.kycDoc) this.sayKey("ask_docs_id");
+        return;
+      }
+    }
+  }
+
+  /** PMSBY's route governs when both forms are filed: it is the stricter of the two. */
+  private primaryRoute(): DocRoute | null {
+    const forms = this.s.forms;
+    if (!forms.length || !this.s.claim.cause) return null;
+    const scheme = primaryScheme(forms);
+    const decision = currentAssessment(this.s, this.today).decisions.find((d) => d.scheme === scheme);
+    return buildChecklist(scheme, this.s.claim, { lienApplies: decision?.lien?.applies }).route;
+  }
+
+  private finishClaim() {
+    const L = this.lang;
+    const forms = this.s.forms;
+    const names = joinList(forms.map((f) => SCHEME_SPOKEN[f][L]), L);
+    const formsLine = forms.length === 2 ? say(L, "forms_ready_both", { forms: names }) : say(L, "forms_ready", { forms: names });
+
+    const scheme = primaryScheme(forms);
+    const decision = currentAssessment(this.s, this.today).decisions.find((d) => d.scheme === scheme);
+    const { items } = buildChecklist(scheme, this.s.claim, { lienApplies: decision?.lien?.applies });
+    const carry = carryList(items);
+    const bring = carry.bring.map((it) => DOC_SPOKEN[it.key][L]);
+    const missing = carry.missing.map((it) => DOC_SPOKEN[it.key][L]);
+    this.sayKey("done", { forms: formsLine, docs: joinList(bring, L) });
+    if (missing.length) {
+      this.sayKey("still_missing", { docs: joinList(missing, L) });
+      this.sayKey("missing_dont_wait", { docs: joinList(missing, L) });
+    }
+    if (currentAssessment(this.s, this.today).lateNote) this.noteLate();
+    this.sayKey("done_close", { n: this.who() });
+    this.s.step = "done";
+    this.events.push({ type: "done", forms });
+  }
+
+  finish(): TurnResult {
+    const filled = (Object.keys(this.s.claim) as SlotKey[]).filter((k) => JSON.stringify(this.s.claim[k]) !== JSON.stringify(this.before[k]));
+    const st = this.s.step;
+    let expect: Expect = this.expectOverride ?? "speech";
+    if (!this.expectOverride) {
+      if (this.s.confirm || st === "continueAnyway") expect = "yesno";
+      else if (DIGIT_STEPS.has(st)) expect = "digits";
+      else if (st === "done" || st === "ended") expect = "none";
+    }
+    const terms = [...(KEYTERMS[st] ?? [])];
+    if (this.s.passbook?.holderName) terms.push(this.s.passbook.holderName);
+    if (this.s.claim.deceasedName) terms.push(this.s.claim.deceasedName);
+    return {
+      state: this.s,
+      say: this.out,
+      filled,
+      events: this.events,
+      focus: FOCUS[st] ?? null,
+      expect,
+      keyterms: [...new Set(terms)].slice(0, 50).map((k) => k.slice(0, 64)),
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------------------------
+
+function composeAddress(c: ClaimData): string {
+  const parts = [c.village && `Vill ${c.village}`, c.district && `Dist ${c.district}`, c.state, c.pin && `PIN ${c.pin}`].filter(Boolean);
+  return parts.join(", ");
+}
+
+function readback(slot: ConfirmSlot, value: string, lang: Lang): { caption: string; spoken: string } {
+  switch (slot) {
+    case "mobile":
+      return { caption: value.replace(/^(\d{5})(\d{5})$/, "$1 $2"), spoken: readBackDigits(value, lang, 5) };
+    case "pin":
+      return { caption: value.replace(/^(\d{3})(\d{3})$/, "$1 $2"), spoken: readBackDigits(value, lang, 3) };
+    case "payeeIfsc":
+      return { caption: value, spoken: readBackLetters(value, lang) };
+    default:
+      return { caption: value.replace(/(.{4})(?=.)/g, "$1 "), spoken: readBackDigits(value, lang, 4) };
+  }
+}
+

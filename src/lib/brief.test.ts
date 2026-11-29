@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { personaById } from "./demo";
+import { currentAssessment, start, turn, withPassbook, type TurnResult } from "./dialogue";
+import { buildBrief, briefSpeech, type Brief } from "./brief";
+
+const today = "2026-11-28";
+
+function play(id: string): TurnResult {
+  const p = personaById(id)!;
+  let r = start(p.lang);
+  for (const line of p.lines) r = line === "<passbook>" ? withPassbook(r.state, p.passbook!, { today }) : turn(r.state, line, { today });
+  return r;
+}
+
+function brief(id: string): Brief | null {
+  const r = play(id);
+  return buildBrief(r.state, currentAssessment(r.state, today));
+}
+
+const all = (b: Brief) => b.sections.map((s) => s.text).join(" ");
+
+describe("the one-minute bank brief", () => {
+  it("Sunita: branch, both schemes, the May debit, the bag, and the missing post-mortem", () => {
+    const b = brief("sunita")!;
+    expect(b.schemes).toEqual(["PMSBY", "PMJJBY"]);
+    expect(b.amount).toBe(400_000);
+    expect(b.last4).toBe("9563");
+    expect(b.debits.map((d) => [d.scheme, d.date, d.amount])).toEqual([
+      ["PMSBY", "2026-05-26", 20],
+      ["PMJJBY", "2026-05-26", 436],
+    ]);
+    const text = all(b);
+    expect(text).toContain("उत्तर बिहार ग्रामीण बैंक, Mohanpur शाखा");
+    expect(text).toContain("26 मई 2026 को 20 रुपये और 436 रुपये");
+    expect(b.bag.join(" ")).toMatch(/मृत्यु प्रमाण पत्र.*FIR/);
+    // The post-mortem she does not have yet is in "missing", not in the bag as well.
+    expect(b.bag.join(" ")).not.toContain("पोस्टमार्टम");
+    // Missing paper: go anyway and ask; never "wait at home".
+    expect(b.missing).toMatch(/घर पर इंतज़ार मत कीजिए/);
+    expect(b.counter.join(" ")).toMatch(/आज जमा करके वह बाद में दे सकते हैं\?/);
+    expect(b.footnote).toBeNull();
+    expect(b.late).toBeNull();
+  });
+
+  it("Lakshmi: snakebite takes the footnote route, and the late note says 'preferably'", () => {
+    const b = brief("lakshmi")!;
+    expect(b.footnote).toEqual({ scheme: "PMSBY", ref: "6(3)" });
+    expect(b.notNeeded.join(" ")).toMatch(/FIR, பிரேத பரிசோதனை அறிக்கை தேவையில்லை/);
+    expect(b.bag.join(" ")).toContain("மருத்துவமனை பதிவு");
+    expect(b.bag.join(" ")).not.toContain("FIR");
+    expect(b.late).toMatch(/முடிந்தவரை 30 நாட்களுக்குள்/);
+    expect(b.missing).toBeNull();
+    expect(b.counter.some((c) => c.includes("6(3)"))).toBe(true);
+  });
+
+  it("Anand: one scheme, one proof of death, no accident papers", () => {
+    const b = brief("anand")!;
+    expect(b.schemes).toEqual(["PMJJBY"]);
+    expect(b.amount).toBe(200_000);
+    expect(b.debits).toHaveLength(1);
+    expect(b.debits[0]).toMatchObject({ scheme: "PMJJBY", date: "2026-05-29", amount: 436 });
+    expect(b.notNeeded.join(" ")).toContain("needs no FIR or post-mortem");
+    expect(b.bag.join(" ")).not.toMatch(/FIR|post-mortem/);
+    expect(b.bag[0]).toBe("the printed form, not yet signed");
+  });
+
+  it("Rekha: no forms, so no brief (there is nothing to take to the bank)", () => {
+    expect(brief("rekha")).toBeNull();
+  });
+
+  it("is honest: asks politely for a dated acknowledgement, says the bank decides, never promises a free form", () => {
+    for (const id of ["sunita", "lakshmi", "anand"]) {
+      const b = brief(id)!;
+      expect(b.counter[b.counter.length - 1]).toMatch(/पावती|acknowledgement|ஒப்புகை/);
+      expect(b.close).toMatch(/बैंक का फ़ैसला नहीं|not the bank's decision|வங்கியின் முடிவு அல்ல/);
+      expect(all(b)).not.toMatch(/free|मुफ़्त|निःशुल्क|இலவச/i);
+      // The bank fills Part 3, including the nominee, from its own enrolment records.
+      expect(b.nominee).toMatch(/भाग 3|Part 3|பகுதி 3/);
+    }
+  });
+
+  it("speaks the account's last four digits one by one, and each part fits one voice request", () => {
+    const b = brief("anand")!;
+    const speech = briefSpeech(b);
+    expect(speech.join(" ")).toContain("six five one two");
+    expect(speech.join(" ")).not.toMatch(/\b6512\b/);
+    for (const id of ["sunita", "lakshmi", "anand"]) for (const part of briefSpeech(brief(id)!)) expect(part.length).toBeLessThan(2500);
+  });
+});
