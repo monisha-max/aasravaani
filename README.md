@@ -33,25 +33,47 @@ The typing box is always on screen, and every line Aasra says is also written as
 
 ## Run it
 
+### With Docker
+
+```bash
+git clone https://github.com/monisha-max/aasravaani.git
+cd aasravaani
+docker compose up      # builds the image the first time, then open http://localhost:3000
+```
+
+This works with no keys. To turn on the speech and vision services, copy `.env.example` to `.env`, fill in the keys, and run `docker compose up` again. Keys are read when the container starts and are never built into the image. After changing the code, run `docker compose up --build`.
+
+### With Node
+
+Needs Node 22 or newer. The Docker image and CI use 22.
+
 ```bash
 npm install
-npm run dev          # http://localhost:3000, works with no keys
+npm run dev          # http://localhost:3000, works with no keys; reads .env or .env.local
 npm test             # vitest: rules, dialogue, the bank brief, number/date/place parsing, provider sanitising
 npm run typecheck
 npx tsx scripts/run-personas.ts sunita   # print a whole example conversation in the terminal
 ```
 
-To use the speech and vision services, copy `.env.example` to `.env.local` and fill in the keys.
+### Environment variables and API keys
 
-| Variable | What it enables |
-| --- | --- |
-| `SARVAM_API_KEY` | Speech to text (saaras), the spoken voice (bulbul), slot hints and passbook-photo reading. |
-| `WISPR_API_KEY` + `WISPR_API_URL` | Wispr Flow for speech to text, used first when both are set. |
-| `WISPR_AUTH_HEADER` | Only needed if your Wispr dashboard shows an auth header other than `Authorization: Bearer <key>`. |
+Every variable is optional. With none set, the app runs the four example families, the browser's own speech, and typing. They are all listed in [.env.example](.env.example).
+
+| Variable | What it does | If not set |
+| --- | --- | --- |
+| `SARVAM_API_KEY` | Sarvam API key ([dashboard.sarvam.ai](https://dashboard.sarvam.ai)): speech to text, the spoken voice, slot hints and passbook-photo reading. | The browser's own speech recognition and voice, or typing. Passbook photos can't be read; the examples use their own sample passbooks. |
+| `WISPR_API_KEY` | Wispr Flow API key. | Wispr is skipped. |
+| `WISPR_API_URL` | The https transcription endpoint from your Wispr dashboard. Wispr is used first, ahead of Sarvam, only when both Wispr variables are set. | Wispr is skipped. |
+| `WISPR_AUTH_HEADER` | The header name for the Wispr key, only if your dashboard shows one other than `Authorization: Bearer <key>` (for example `x-api-key`). | `Authorization: Bearer <key>` |
+| `SARVAM_STT_MODEL` | Sarvam speech-to-text model. | `saaras:v4` |
+| `SARVAM_TTS_MODEL` | Sarvam voice model. | `bulbul:v3` |
+| `SARVAM_TTS_SPEAKER` | Sarvam voice. Speakers belong to a model, so change both together. | `priya` for Hindi and English, `kavitha` for Tamil |
+| `SARVAM_CHAT_MODEL` | Sarvam model for slot hints. | `sarvam-105b` |
+| `SARVAM_VISION_MODEL` | Sarvam model for reading passbook photos. | `gemma4` |
 
 `GET /api/config` reports which services the server has keys for. The API routes return 4xx for bad input, 503 when a service has no key, and 502/504 when an upstream service fails.
 
-The live demo is a static export of the same code (`PAGES=1 NEXT_PUBLIC_BASE_PATH=/aasravaani next build`, with the API routes removed). [.github/workflows/pages.yml](.github/workflows/pages.yml) runs the tests and publishes it on every push to `main`.
+The live demo is a static export of the same code (`PAGES=1 NEXT_PUBLIC_BASE_PATH=/aasravaani next build`, with the API routes removed). [.github/workflows/pages.yml](.github/workflows/pages.yml) runs the tests and publishes it on every push to `main`. `PAGES` and `NEXT_PUBLIC_BASE_PATH` are only for that build.
 
 ## Limits we know about
 

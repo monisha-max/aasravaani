@@ -1,0 +1,23 @@
+# docker compose up   then open http://localhost:3000
+# After changing the code, run `docker compose up --build` so the image is rebuilt.
+#
+# With no keys, the app runs the four example families, the browser's own speech, and typing.
+# To use the speech and vision services, copy .env.example to .env and fill in the keys. Compose
+# reads .env from this folder and passes these values to the app when it starts. An empty value
+# means "not set": the service stays off, or the built-in default is used.
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_STT_MODEL: ${SARVAM_STT_MODEL:-}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-}
+      SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-}
+      SARVAM_CHAT_MODEL: ${SARVAM_CHAT_MODEL:-}
+      SARVAM_VISION_MODEL: ${SARVAM_VISION_MODEL:-}
+      WISPR_API_KEY: ${WISPR_API_KEY:-}
+      WISPR_API_URL: ${WISPR_API_URL:-}
+      WISPR_AUTH_HEADER: ${WISPR_AUTH_HEADER:-}
+    restart: unless-stopped
