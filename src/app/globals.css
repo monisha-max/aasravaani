@@ -1974,7 +1974,6 @@ a {
 /* ------------------------------------------------------------------------- behind the scenes */
 
 .behind {
-  grid-column: 1 / -1;
   padding: 48px var(--pad) 56px;
   border-top: 1px solid var(--rule-2);
   box-shadow: inset 0 3px 0 -2px var(--rule-2);

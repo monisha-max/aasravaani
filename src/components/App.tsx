@@ -1064,8 +1064,11 @@ export default function App() {
             )}
           </p>
         </section>
-        {!mode && <Behind stt={config.stt} />}
       </main>
+
+      {/* Outside .work on purpose: the sticky form pane stays pinned until the end of .work, so anything
+          inside it would scroll under the pane. */}
+      {!mode && <Behind stt={config.stt} />}
 
       <dialog ref={dialogRef} className="consent" aria-labelledby="consent-h" onClose={() => setConsentOpen(false)} onCancel={() => setConsentOpen(false)}>
         <h2 id="consent-h">{UI.consentTitle[lang]}</h2>
