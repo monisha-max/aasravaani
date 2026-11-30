@@ -1,0 +1,390 @@
+<!doctype html>
+<!--
+  Source for the README diagrams. Each <section class="fig"> becomes docs/diagrams/<id>.png.
+  After editing, run from the repo root:  node scripts/render-diagrams.mjs
+  The look is the app's own (src/app/globals.css): passbook paper, the white government form,
+  ledger ink, blue ballpoint for notes, and the clerk's rubber stamp.
+  Colour code used in every figure: ink = our code; violet = a model or a service that needs a key;
+  green = the path that always works.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>AasraVaani diagrams</title>
+<style>
+  @font-face { font-family: "Mukta"; font-weight: 400; src: url("../../node_modules/@fontsource/mukta/files/mukta-latin-400-normal.woff2"); }
+  @font-face { font-family: "Mukta"; font-weight: 600; src: url("../../node_modules/@fontsource/mukta/files/mukta-latin-600-normal.woff2"); }
+  @font-face { font-family: "Mukta"; font-weight: 700; src: url("../../node_modules/@fontsource/mukta/files/mukta-latin-700-normal.woff2"); }
+  @font-face { font-family: "Mukta"; font-weight: 400; src: url("../../node_modules/@fontsource/mukta/files/mukta-devanagari-400-normal.woff2"); unicode-range: U+0900-097F; }
+  @font-face { font-family: "Noto Tamil"; font-weight: 400; src: url("../../node_modules/@fontsource/noto-sans-tamil/files/noto-sans-tamil-tamil-400-normal.woff2"); }
+  @font-face { font-family: "Tiro"; font-weight: 400; src: url("../../node_modules/@fontsource/tiro-devanagari-hindi/files/tiro-devanagari-hindi-latin-400-normal.woff2"); }
+  @font-face { font-family: "Kalam"; font-weight: 400; src: url("../../node_modules/@fontsource/kalam/files/kalam-latin-400-normal.woff2"); }
+  @font-face { font-family: "Doto"; font-weight: 800; src: url("../../node_modules/@fontsource/doto/files/doto-latin-800-normal.woff2"); }
+
+  :root {
+    --paper: #e4ebe1; --paper-2: #eef3ec; --sheet: #fdfdf9;
+    --ink: #15232d; --ink-2: #44535c; --rule: #bccdb9; --rule-2: #8eac92;
+    --biro: #1d3aa8; --marker: #ffe25a; --go: #17694a; --violet: #6b2d8f;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; background: transparent; font-family: "Mukta", sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  .fig {
+    position: relative; width: 1040px; margin: 0 0 24px; border-radius: 20px; overflow: hidden;
+    background:
+      repeating-linear-gradient(to bottom, transparent 0 31px, rgba(142, 172, 146, 0.16) 31px 32px),
+      var(--paper-2);
+    border: 1.5px solid var(--rule-2);
+  }
+  .fig > * { position: absolute; }
+  svg.wires { inset: 0; width: 100%; height: 100%; z-index: 2; overflow: visible; }
+
+  /* header */
+  .eyebrow { left: 40px; top: 30px; margin: 0; font-family: "Doto"; font-weight: 800; font-size: 17px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
+  .title { left: 40px; top: 52px; margin: 0; font-family: "Tiro"; font-weight: 400; font-size: 38px; line-height: 1.1; letter-spacing: -0.01em; }
+  .sub { left: 40px; top: 102px; margin: 0; width: 760px; font-size: 17px; line-height: 1.35; color: var(--ink-2); }
+
+  /* zones */
+  .zone { z-index: 0; border: 1.5px solid var(--rule-2); border-radius: 16px; background: rgba(253, 253, 249, 0.55); }
+  .zone.keys { border: 1.75px dashed var(--violet); background: rgba(107, 45, 143, 0.035); }
+  .zone > .tab { position: absolute; left: 18px; top: -12px; padding: 0 8px; background: var(--paper-2); font-family: "Doto"; font-weight: 800; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); line-height: 22px; }
+  .zone.keys > .tab { color: var(--violet); }
+  .zone > .aside { position: absolute; right: 18px; top: -11px; padding: 0 8px; background: var(--paper-2); font-size: 14px; font-weight: 600; color: var(--ink-2); line-height: 20px; }
+  .zone.keys > .aside { color: var(--violet); }
+
+  /* cards */
+  .node {
+    z-index: 3; padding: 12px 14px 12px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--sheet);
+    box-shadow: 4px 4px 0 var(--rule);
+  }
+  .node .hd { display: flex; align-items: center; gap: 8px; }
+  .node .hd svg { flex: none; width: 22px; height: 22px; stroke: var(--ink-2); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .node b { font-weight: 700; font-size: 18px; line-height: 1.2; }
+  .node .role { margin-top: 3px; font-size: 14.5px; line-height: 1.3; color: var(--ink-2); }
+  .node code { display: inline-block; margin: 4px 12px 0 0; line-height: 1.3; font-family: var(--mono); font-size: 12.5px; color: var(--ink); letter-spacing: -0.01em; }
+  .node code::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 2px; background: var(--rule-2); vertical-align: 1px; }
+
+  .node.model { border: 1.75px dashed var(--violet); box-shadow: none; background: rgba(253, 253, 249, 0.85); }
+  .node.model b { color: var(--violet); }
+  .node.model .hd svg { stroke: var(--violet); }
+
+  .node.family { border-color: var(--biro); box-shadow: 4px 4px 0 rgba(29, 58, 168, 0.18); text-align: center; border-radius: 40px; padding: 16px 10px; }
+  .node.family b { color: var(--biro); }
+  .node.family .hd { justify-content: center; }
+  .node.family .hd svg { stroke: var(--biro); width: 30px; height: 30px; }
+  .node.family .langs { margin-top: 6px; font-size: 15px; color: var(--biro); line-height: 1.5; }
+  .ta { font-family: "Noto Tamil", sans-serif; font-size: 13.5px; }
+
+  /* documents the family takes away: a sheet with a folded corner */
+  .doc { z-index: 3; padding: 11px 14px 11px 16px; background: var(--sheet); border: 1.5px solid var(--ink); border-radius: 4px; box-shadow: 4px 4px 0 var(--rule);
+         clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%); }
+  .doc::after { content: ""; position: absolute; right: 0; top: 0; width: 18px; height: 18px; background: linear-gradient(225deg, var(--paper-2) 50%, var(--rule) 50%); }
+  .doc b { font-weight: 700; font-size: 17px; line-height: 1.2; }
+  .doc .role { margin-top: 1px; font-size: 14px; color: var(--ink-2); line-height: 1.3; }
+  .doc code { display: block; margin-top: 4px; font-family: var(--mono); font-size: 12.5px; }
+
+  /* server routes */
+  .route { z-index: 3; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; height: 46px; background: var(--sheet); border: 1.5px solid var(--violet); border-radius: 8px; }
+  .route code { font-family: var(--mono); font-size: 14px; color: var(--ink); }
+  .route code i { font-style: normal; color: var(--violet); margin-right: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; }
+  .route span { font-size: 14px; color: var(--ink-2); }
+
+  /* the line a model's output must cross */
+  .gate { z-index: 3; display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border: 1.5px solid var(--ink); border-radius: 20px; background: var(--marker); font-family: var(--mono); font-size: 14px; font-weight: 600; }
+  .gate svg { width: 16px; height: 16px; stroke: var(--ink); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .seam { z-index: 1; height: 0; border-top: 1.5px dashed var(--rule-2); }
+
+  /* notes in ballpoint */
+  .note { z-index: 3; margin: 0; font-family: "Kalam"; font-size: 18px; line-height: 1.25; color: var(--biro); }
+  .note.arrowed::before { content: "↙"; margin-right: 4px; }
+
+  /* wire labels */
+  .lbl { z-index: 4; transform: translate(-50%, -50%); white-space: nowrap; padding: 0 7px; border-radius: 6px; background: var(--paper-2); font-size: 14px; font-weight: 600; line-height: 22px; color: var(--ink-2); }
+  .lbl.v { color: var(--violet); }
+
+  /* the clerk's rubber stamp */
+  .stamp { z-index: 3; padding: 8px 12px 9px; color: var(--go); border: 3px solid var(--go); outline: 1.5px solid var(--go); outline-offset: 3px; border-radius: 8px; text-align: center; transform: rotate(-5deg);
+           background: rgba(253, 253, 249, 0.9); -webkit-mask-image: radial-gradient(140% 120% at 30% 40%, #000 55%, rgba(0,0,0,0.75) 85%); }
+  .stamp small { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; }
+  .stamp b { display: block; font-size: 21px; font-weight: 700; line-height: 1.05; letter-spacing: 0.02em; }
+  .stamp-alt { z-index: 3; margin: 0; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
+
+  /* legend */
+  .legend { z-index: 3; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--ink-2); line-height: 1.3; }
+  .legend li { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .legend svg { flex: none; width: 40px; height: 10px; overflow: visible; }
+  .legend .dot { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+  .legend .store { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); font-family: "Kalam"; font-size: 16.5px; color: var(--biro); display: block; }
+
+  /* fallback ladders */
+  .rung { z-index: 3; display: flex; align-items: center; gap: 12px; height: 66px; width: 330px; padding: 0 14px 0 12px; background: var(--sheet); border: 1.5px solid var(--ink); border-radius: 10px; box-shadow: 4px 4px 0 var(--rule); }
+  .rung .n { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: #fff; background: var(--ink); font-weight: 700; font-size: 17px; }
+  .rung.key .n { background: var(--violet); }
+  .rung b { display: block; font-size: 17.5px; font-weight: 700; line-height: 1.15; }
+  .rung .why { display: block; margin-top: 2px; font-size: 14px; color: var(--ink-2); line-height: 1.25; }
+  .rung .why code { font-family: var(--mono); font-size: 12px; color: var(--violet); }
+  .rung.floor { border: 2px solid var(--go); background: #f2f8f2; box-shadow: 4px 4px 0 rgba(23, 105, 74, 0.25); }
+  .rung.floor .n { background: var(--go); }
+  .rung.floor b { color: var(--go); }
+  .fall { z-index: 4; margin: 0; transform: translateY(-50%); font-family: "Kalam"; font-size: 15.5px; line-height: 1; color: var(--biro); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<!-- ========================================================================== 1. architecture -->
+<section class="fig" id="architecture" style="height: 868px">
+  <p class="eyebrow">AasraVaani · architecture</p>
+  <h2 class="title">Voice in, the official form out.</h2>
+  <p class="sub">Everything that decides runs in the browser and works with no keys. The server only holds the keys for speech and vision.</p>
+
+  <div class="node family" id="fam" style="left: 22px; top: 222px; width: 132px">
+    <div class="hd"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3.4 2.8-5.3 5.5-5.3s4.9 1.9 5.5 5.3"/><path d="M16.5 6.2c1 .8 1.6 1.9 1.6 3.1s-.6 2.3-1.6 3.1"/><path d="M19 4.2c1.6 1.3 2.6 3.1 2.6 5.1s-1 3.8-2.6 5.1"/></svg></div>
+    <b>The family</b>
+    <div class="langs">हिंदी<br/><span class="ta">தமிழ்</span><br/>English</div>
+  </div>
+
+  <div class="zone" style="left: 176px; top: 168px; width: 840px; height: 372px"><span class="tab">In the browser</span><span class="aside">works with no keys</span></div>
+
+  <div class="node" id="app" style="left: 196px; top: 224px; width: 176px; height: 112px">
+    <div class="hd"><svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/><path d="M9 7h6M9 10h4"/></svg><b>Screen</b></div>
+    <div class="role">the mic, the captions and the live form</div>
+    <code>App.tsx</code>
+  </div>
+  <div class="node" id="dlg" style="left: 398px; top: 224px; width: 176px; height: 112px">
+    <div class="hd"><svg viewBox="0 0 24 24"><path d="M4 5.5h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9l-3.5 3v-3H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z"/><path d="M18.5 9.5H20a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2h-1v2.5l-3-2.5h-3"/></svg><b>Conversation</b></div>
+    <div class="role">asks only what's missing</div>
+    <code>dialogue.ts</code>
+  </div>
+  <div class="node" id="rules" style="left: 600px; top: 224px; width: 176px; height: 112px">
+    <div class="hd"><svg viewBox="0 0 24 24"><path d="M12 3v17M7 20.5h10M4.5 7h15"/><path d="M4.5 7 2 13a2.6 2.6 0 0 0 5 0L4.5 7zM19.5 7 17 13a2.6 2.6 0 0 0 5 0l-2.5-6z"/></svg><b>Rules</b></div>
+    <div class="role">a verdict per scheme</div>
+    <code>rules.ts</code>
+  </div>
+  <div class="node" id="nlu" style="left: 398px; top: 392px; width: 176px; height: 112px">
+    <div class="hd"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><circle cx="17.5" cy="16.5" r="3"/><path d="m19.7 18.7 2 2"/></svg><b>Parsers</b></div>
+    <div class="role">names, dates, digits</div>
+    <code>nlu.ts</code><code>numbers.ts</code>
+  </div>
+  <p class="note" style="left: 604px; top: 398px; width: 196px">The live form and the PDF share one set of values and coordinates: <span style="white-space:nowrap">fill.ts + formmap.ts</span></p>
+
+  <div class="doc" id="out-form" style="left: 830px; top: 196px; width: 170px">
+    <b>Live form</b><div class="role">answers on the real form</div><code>FormSheet.tsx</code>
+  </div>
+  <div class="doc" id="out-pdf" style="left: 830px; top: 308px; width: 170px">
+    <b>Filled official PDF</b><div class="role">to print, sign, carry</div><code>pdf.ts</code>
+  </div>
+  <div class="doc" id="out-brief" style="left: 830px; top: 420px; width: 170px">
+    <b>Bank brief</b><div class="role">one minute, read aloud</div><code>brief.ts</code>
+  </div>
+
+  <div class="zone keys" id="srv" style="left: 176px; top: 590px; width: 372px; height: 228px"><span class="tab" style="left: 150px">On the server</span></div>
+  <p class="note" style="left: 176px; top: 826px; width: 372px; font-size: 16px; text-align: right; color: var(--violet)">only runs when the server has keys</p>
+  <div class="route" id="r-listen" style="left: 196px; top: 632px; width: 332px"><code><i>POST</i>/api/listen</code><span>audio → words</span></div>
+  <div class="route" id="r-speak" style="left: 196px; top: 692px; width: 332px"><code><i>POST</i>/api/speak</code><span>words → voice</span></div>
+  <div class="route" id="r-pass" style="left: 196px; top: 752px; width: 332px"><code><i>POST</i>/api/passbook</code><span>photo → rows</span></div>
+
+  <div class="zone keys" style="left: 600px; top: 590px; width: 236px; height: 228px"><span class="tab">Services</span></div>
+  <div class="node model" id="wispr" style="left: 620px; top: 628px; width: 196px">
+    <div class="hd"><svg viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 8v8M19 10v4"/></svg><b>Wispr Flow</b></div>
+    <div class="role">speech to text</div>
+  </div>
+  <div class="node model" id="sarvam" style="left: 620px; top: 718px; width: 196px">
+    <div class="hd"><svg viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 8v8M19 10v4"/></svg><b>Sarvam</b></div>
+    <div class="role">speech to text, voice, hints, passbook reading</div>
+  </div>
+
+  <ul class="legend" style="left: 862px; top: 610px; width: 156px">
+    <li><svg viewBox="0 0 40 10"><path d="M0 5h34" stroke="#15232d" stroke-width="2"/><path d="M32 1l6 4-6 4" fill="none" stroke="#15232d" stroke-width="2"/></svg>always runs</li>
+    <li><svg viewBox="0 0 40 10"><path d="M0 5h34" stroke="#6b2d8f" stroke-width="2" stroke-dasharray="6 4"/><path d="M32 1l6 4-6 4" fill="none" stroke="#6b2d8f" stroke-width="2"/></svg>only with keys</li>
+    <li class="store">The family's answers are not stored on the server.</li>
+  </ul>
+
+  <svg class="wires"></svg>
+</section>
+
+<!-- ========================================================================== 2. models vs code -->
+<section class="fig" id="models-and-rules" style="height: 640px">
+  <p class="eyebrow">AasraVaani · who decides</p>
+  <h2 class="title">Models listen. Code decides.</h2>
+  <p class="sub">Models turn sound and photos into text. The verdict, and every digit the family says aloud, come from plain, tested code.</p>
+
+  <div class="zone keys" style="left: 24px; top: 172px; width: 816px; height: 132px"><span class="tab">Models</span></div>
+  <div class="node model" id="m-stt" style="left: 48px; top: 206px; width: 212px">
+    <div class="hd"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><b>Speech to text</b></div>
+    <div class="role">Wispr Flow · Sarvam · browser</div>
+  </div>
+  <div class="node model" id="m-hint" style="left: 330px; top: 206px; width: 212px">
+    <div class="hd"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 11h11M4 16h7"/><path d="m16 15 2 2 4-4"/></svg><b>Slot hints</b></div>
+    <div class="role">Sarvam chat model</div>
+  </div>
+  <div class="node model" id="m-pass" style="left: 612px; top: 206px; width: 212px">
+    <div class="hd"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 12.5h10M7 16h6"/></svg><b>Passbook reader</b></div>
+    <div class="role">Sarvam vision model</div>
+  </div>
+  <p class="note" style="left: 864px; top: 214px; width: 160px">They hear and read.<br/>They never decide.</p>
+
+  <div class="seam" style="left: 24px; top: 342px; width: 820px"></div>
+  <div class="gate" id="g-hint" style="left: 346px; top: 322px; width: 180px"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6l-8-3z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>sanitizeHints</div>
+  <div class="gate" id="g-pass" style="left: 620px; top: 322px; width: 196px"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6l-8-3z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>sanitizePassbook</div>
+  <p class="note" style="left: 864px; top: 318px; width: 160px">Malformed values are dropped, not repaired.</p>
+
+  <div class="zone" style="left: 24px; top: 392px; width: 992px; height: 220px"><span class="tab">Tested code</span></div>
+  <div class="node" id="c-nlu" style="left: 48px; top: 432px; width: 212px; height: 140px">
+    <div class="hd"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h7"/><circle cx="17.5" cy="16.5" r="3"/><path d="m19.7 18.7 2 2"/></svg><b>Local parsers</b></div>
+    <div class="role">every spoken digit, read back one by one</div>
+    <code>nlu.ts</code><code>numbers.ts</code><code>dates.ts</code>
+  </div>
+  <div class="node" id="c-dlg" style="left: 330px; top: 432px; width: 212px; height: 140px">
+    <div class="hd"><svg viewBox="0 0 24 24"><path d="M4 5.5h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9l-3.5 3v-3H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z"/><path d="M18.5 9.5H20a2 2 0 0 1 2 2v4.5a2 2 0 0 1-2 2h-1v2.5l-3-2.5h-3"/></svg><b>Conversation</b></div>
+    <div class="role">keeps the facts, asks only what's missing</div>
+    <code>dialogue.ts</code>
+  </div>
+  <div class="node" id="c-rules" style="left: 612px; top: 432px; width: 212px; height: 140px">
+    <div class="hd"><svg viewBox="0 0 24 24"><path d="M12 3v17M7 20.5h10M4.5 7h15"/><path d="M4.5 7 2 13a2.6 2.6 0 0 0 5 0L4.5 7zM19.5 7 17 13a2.6 2.6 0 0 0 5 0l-2.5-6z"/></svg><b>Rules</b></div>
+    <div class="role">ages, cause, premiums, the lien, the papers</div>
+    <code>rules.ts</code>
+  </div>
+  <div class="stamp" id="c-stamp" style="left: 866px; top: 446px; width: 132px"><small>Verdict</small><b>GO TO THE BANK</b></div>
+  <p class="stamp-alt" style="left: 858px; top: 540px; width: 150px">or ask the bank first, or don't make the trip</p>
+
+  <svg class="wires"></svg>
+</section>
+
+<!-- ========================================================================== 3. fallbacks -->
+<section class="fig" id="fallbacks" style="height: 612px">
+  <p class="eyebrow">AasraVaani · speech in and out</p>
+  <h2 class="title">If one way fails, the next takes over.</h2>
+  <p class="sub" style="width: 600px">With no keys at all, the browser's own speech and the typing box carry the whole conversation.</p>
+  <ul class="legend" style="left: 790px; top: 44px; width: 220px">
+    <li><span class="dot" style="background: var(--violet)"></span>needs a key on the server</li>
+    <li><span class="dot" style="background: var(--ink)"></span>built into the browser</li>
+    <li><span class="dot" style="background: var(--go)"></span>always works</li>
+  </ul>
+
+  <div class="zone" style="left: 24px; top: 176px; width: 488px; height: 408px"><span class="tab">Hearing the family</span></div>
+  <div class="rung key" id="h1" style="left: 48px; top: 212px"><span class="n">1</span><span><b>Wispr Flow</b><span class="why"><code>WISPR_API_KEY</code> + <code>WISPR_API_URL</code></span></span></div>
+  <div class="rung key" id="h2" style="left: 86px; top: 304px"><span class="n">2</span><span><b>Sarvam saaras</b><span class="why"><code>SARVAM_API_KEY</code></span></span></div>
+  <div class="rung" id="h3" style="left: 124px; top: 396px"><span class="n">3</span><span><b>Browser speech recognition</b><span class="why">when the browser has one</span></span></div>
+  <div class="rung floor" id="h4" style="left: 162px; top: 488px"><span class="n">4</span><span><b>Typing</b><span class="why">always on screen</span></span></div>
+
+  <div class="zone" style="left: 528px; top: 176px; width: 488px; height: 408px"><span class="tab">Speaking to them</span></div>
+  <div class="rung key" id="s1" style="left: 552px; top: 212px"><span class="n">1</span><span><b>Sarvam bulbul</b><span class="why"><code>SARVAM_API_KEY</code></span></span></div>
+  <div class="rung" id="s2" style="left: 590px; top: 304px"><span class="n">2</span><span><b>Browser voice</b><span class="why">when the device has one for the language</span></span></div>
+  <div class="rung floor" id="s3" style="left: 628px; top: 396px"><span class="n">3</span><span><b>Captions only</b><span class="why">with a notice that there's no voice</span></span></div>
+  <p class="note" style="left: 628px; top: 492px; width: 360px">Every line Aasra says is also written on screen, so no one has to hear it to follow along.</p>
+
+  <svg class="wires"></svg>
+</section>
+
+<script>
+const INK = "#15232d", VIOLET = "#6b2d8f";
+const NS = "http://www.w3.org/2000/svg";
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  parent.appendChild(e);
+  return e;
+}
+
+function markers(svg) {
+  const defs = el("defs", {}, svg);
+  for (const [id, c] of [["ink", INK], ["violet", VIOLET]]) {
+    const m = el("marker", { id: "a-" + id, viewBox: "0 0 12 12", refX: 10.5, refY: 6, markerWidth: 11, markerHeight: 11, markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" }, defs);
+    el("path", { d: "M1 1.2 10.8 6 1 10.8 3.6 6z", fill: c }, m);
+  }
+}
+
+// A point on one side of a box: side is l/r/t/b, f is how far along that side (0..1).
+function at(fig, id, side, f = 0.5) {
+  const r = fig.querySelector("#" + id).getBoundingClientRect();
+  const o = fig.getBoundingClientRect();
+  const x = r.left - o.left, y = r.top - o.top, w = r.width, h = r.height;
+  return { l: [x, y + h * f, -1, 0], r: [x + w, y + h * f, 1, 0], t: [x + w * f, y, 0, -1], b: [x + w * f, y + h, 0, 1] }[side];
+}
+
+function wire(fig, from, to, opts = {}) {
+  const svg = fig.querySelector("svg.wires");
+  const [x1, y1, dx1, dy1] = Array.isArray(from[0]) ? from[0] : at(fig, ...from);
+  const [x2, y2, dx2, dy2] = at(fig, ...to);
+  const color = opts.violet ? VIOLET : INK;
+  let d, mid;
+  if (opts.elbow) {
+    // down, then across into the next rung
+    d = `M${x1},${y1} V${y2 - 8} Q${x1},${y2} ${x1 + 8},${y2} H${x2}`;
+    mid = [x1, (y1 + y2) / 2];
+  } else {
+    const L = opts.bend ?? Math.max(18, Math.hypot(x2 - x1, y2 - y1) * 0.45);
+    const c1 = [x1 + dx1 * L, y1 + dy1 * L], c2 = [x2 + dx2 * L, y2 + dy2 * L];
+    d = `M${x1},${y1} C${c1} ${c2} ${x2},${y2}`;
+    mid = [(x1 + 3 * c1[0] + 3 * c2[0] + x2) / 8, (y1 + 3 * c1[1] + 3 * c2[1] + y2) / 8];
+  }
+  const attrs = { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linecap": "round", "marker-end": `url(#a-${opts.violet ? "violet" : "ink"})` };
+  if (opts.both) attrs["marker-start"] = attrs["marker-end"];
+  if (opts.dashed) attrs["stroke-dasharray"] = "7 5";
+  el("path", attrs, svg);
+  if (opts.label) {
+    const l = document.createElement("span");
+    l.className = "lbl" + (opts.violet ? " v" : "");
+    l.textContent = opts.label;
+    l.style.left = mid[0] + (opts.dx ?? 0) + "px";
+    l.style.top = mid[1] + (opts.dy ?? 0) + "px";
+    fig.appendChild(l);
+  }
+}
+
+function fall(fig, fromId, toId, text) {
+  const a = at(fig, fromId, "b", 0), b = at(fig, toId, "l", 0.5);
+  const x = a[0] + 20;
+  wire(fig, [[x, a[1], 0, 1]], [toId, "l", 0.5], { elbow: true });
+  const n = document.createElement("p");
+  n.className = "fall";
+  n.textContent = text;
+  n.style.left = x + 34 + "px";
+  n.style.top = (a[1] + at(fig, toId, "t")[1]) / 2 + 1 + "px";
+  fig.appendChild(n);
+}
+
+function draw() {
+  for (const svg of document.querySelectorAll("svg.wires")) markers(svg);
+
+  const A = document.getElementById("architecture");
+  wire(A, ["fam", "r"], ["app", "l"], { both: true });
+  wire(A, ["app", "r"], ["dlg", "l"]);
+  wire(A, ["dlg", "r"], ["rules", "l"]);
+  wire(A, ["dlg", "b"], ["nlu", "t"], { both: true });
+  wire(A, ["rules", "r", 0.3], ["out-form", "l"]);
+  wire(A, ["rules", "r", 0.5], ["out-pdf", "l"]);
+  wire(A, ["rules", "r", 0.7], ["out-brief", "l"]);
+  wire(A, ["app", "b", 0.5], ["srv", "t", (196 + 176 * 0.5 - 176) / 372], { violet: true, dashed: true, label: "audio · text · photo" });
+  wire(A, ["r-listen", "r", 0.4], ["wispr", "l"], { violet: true, dashed: true });
+  wire(A, ["r-listen", "r", 0.6], ["sarvam", "l", 0.25], { violet: true, dashed: true });
+  wire(A, ["r-speak", "r"], ["sarvam", "l", 0.5], { violet: true, dashed: true });
+  wire(A, ["r-pass", "r"], ["sarvam", "l", 0.75], { violet: true, dashed: true });
+
+  const M = document.getElementById("models-and-rules");
+  wire(M, ["m-stt", "r"], ["m-hint", "l"], { violet: true });
+  wire(M, ["m-stt", "b", 0.75], ["c-nlu", "t", 0.75], { violet: true, label: "transcript" });
+  wire(M, ["m-hint", "b"], ["g-hint", "t"], { violet: true });
+  wire(M, ["g-hint", "b"], ["c-dlg", "t"], { label: "names, places, cause" });
+  wire(M, ["m-pass", "b"], ["g-pass", "t"], { violet: true });
+  wire(M, ["g-pass", "b"], ["c-rules", "t", 0.5], { label: "passbook rows" });
+  wire(M, ["c-nlu", "r"], ["c-dlg", "l"]);
+  wire(M, ["c-dlg", "r"], ["c-rules", "l"]);
+  wire(M, ["c-rules", "r"], ["c-stamp", "l"]);
+
+  const F = document.getElementById("fallbacks");
+  fall(F, "h1", "h2", "not set, or it fails");
+  fall(F, "h2", "h3", "not set");
+  fall(F, "h3", "h4", "not available");
+  fall(F, "s1", "s2", "not set, or it fails");
+  fall(F, "s2", "s3", "no voice, or it fails");
+
+  window.drawn = true;
+}
+
+document.fonts.ready.then(draw);
+</script>
+</body>
+</html>
