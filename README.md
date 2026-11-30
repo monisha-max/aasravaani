@@ -31,8 +31,6 @@ Everything that decides runs in the browser and works with no keys. The server o
 
 The typing box is always on screen, and every line Aasra says is also written as a caption.
 
-The diagrams are drawn from [docs/diagrams/diagrams.html](docs/diagrams/diagrams.html). After editing it, run `node scripts/render-diagrams.mjs`.
-
 ## Run it
 
 ```bash
