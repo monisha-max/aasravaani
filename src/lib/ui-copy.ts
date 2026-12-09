@@ -25,6 +25,13 @@ export const UI = {
   watchTitle: { hi: "पहले देखिए, इन परिवारों का दावा कैसे भरा गया", en: "Or first watch how these families' claims were filled", ta: "அல்லது முதலில், இந்தக் குடும்பங்களின் கோரிக்கை எப்படி நிரப்பப்பட்டது என்று பாருங்கள்" },
   watch: { hi: "देखें", en: "Watch", ta: "பாருங்கள்" },
   demoNote: { hi: "उदाहरण के परिवार काल्पनिक हैं।", en: "The example families are fictional.", ta: "உதாரணக் குடும்பங்கள் கற்பனையானவை." },
+  chatLinkTitle: { hi: "बीमा चालू है या नहीं? अभी जुड़ना है?", en: "Is your cover on? Want to join?", ta: "உங்கள் காப்பீடு செயலில் உள்ளதா? சேர வேண்டுமா?" },
+  chatLinkBody: {
+    hi: "वही आसरा, चैट में: पासबुक की फ़ोटो से बीमा की जाँच, और जुड़ने का सरकारी फ़ॉर्म बोलकर। (प्रीव्यू)",
+    en: "The same Aasra, as a chat: check your cover from a passbook photo, or fill the official joining form by voice. (Preview)",
+    ta: "அதே ஆஸ்ரா, உரையாடலாக: பாஸ்புக் புகைப்படத்தில் காப்பீட்டைச் சரிபாருங்கள், அல்லது அதிகாரப்பூர்வ சேரும் படிவத்தைப் பேசியே நிரப்புங்கள். (முன்னோட்டம்)",
+  },
+  chatLinkGo: { hi: "चैट खोलें", en: "Open the chat", ta: "உரையாடலைத் திற" },
 
   stages: {
     hi: ["क्या हुआ", "पासबुक", "जाँच", "फ़ॉर्म", "कागज़"],

@@ -155,6 +155,76 @@ export interface ClaimData {
 
 export type SlotKey = keyof ClaimData;
 
+/**
+ * What the official consent-cum-declaration (joining) form asks for. Identity numbers (KYC ID, PAN,
+ * Aadhaar) are deliberately absent: the person shows the card at the bank, and nobody says them aloud.
+ */
+export interface JoinData {
+  schemes: Scheme[];
+  name: string | null;
+  /** Father's or husband's name, as the form asks. */
+  relativeName: string | null;
+  dob: ISODate | null;
+  /** The address as one line (from the passbook, or composed from what was said). */
+  addressLine: string | null;
+  village: string | null;
+  district: string | null;
+  state: string | null;
+  pin: string | null;
+  mobile: string | null;
+  account: string | null;
+  bank: string | null;
+  branch: string | null;
+  ifsc: string | null;
+  kycDoc: KycDoc | null;
+  /** PMSBY only: "Whether suffering from any disability". */
+  disability: boolean | null;
+  disabilityDetail: string | null;
+  nomineeName: string | null;
+  /** Who the nominee is to the account holder ("wife" = my wife). */
+  nomineeRole: DeceasedRole | null;
+  nomineeDob: ISODate | null;
+  nomineeAge: number | null;
+  nomineeSameAddress: boolean | null;
+  nomineeAddress: string | null;
+  /** Guardian / appointee, only when the nominee is a minor. */
+  appointeeName: string | null;
+  /** Who the appointee is to the account holder; the form's "relationship with the nominee" is derived. */
+  appointeeRole: DeceasedRole | null;
+  nomineeMobile: string | null;
+}
+
+export function emptyJoin(): JoinData {
+  return {
+    schemes: [],
+    name: null,
+    relativeName: null,
+    dob: null,
+    addressLine: null,
+    village: null,
+    district: null,
+    state: null,
+    pin: null,
+    mobile: null,
+    account: null,
+    bank: null,
+    branch: null,
+    ifsc: null,
+    kycDoc: null,
+    disability: null,
+    disabilityDetail: null,
+    nomineeName: null,
+    nomineeRole: null,
+    nomineeDob: null,
+    nomineeAge: null,
+    nomineeSameAddress: null,
+    nomineeAddress: null,
+    appointeeName: null,
+    appointeeRole: null,
+    nomineeMobile: null,
+  };
+}
+
 export function emptyClaim(): ClaimData {
   return {
     deceasedRole: null,

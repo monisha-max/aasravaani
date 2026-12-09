@@ -158,6 +158,11 @@ export type CoverStatus =
   | "not_found" // the pages cover the renewal window and show no premium: probably not enrolled via this account
   | "no_evidence"; // the pages do not cover the renewal window, so we cannot tell
 
+/** A cover counts as on when the passbook shows its premium, or very probably does. */
+export function isCoverOn(status: CoverStatus): boolean {
+  return status === "active" || status === "likely_active";
+}
+
 export interface CoverCheck {
   scheme: Scheme;
   status: CoverStatus;
@@ -371,7 +376,7 @@ export function decidePMJJBY({ claim, passbook, dob }: DecideInput): SchemeDecis
   // Lien: only meaningful if cover is in force. "Enrolment" is the start of the current continuous
   // run of yearly premiums; a gap year means the cover restarted ("treated as fresh").
   let lien: SchemeDecision["lien"];
-  if ((cover.status === "active" || cover.status === "likely_active") && cover.coverFrom) {
+  if (isCoverOn(cover.status) && cover.coverFrom) {
     const enrolledOn = continuousEnrolmentStart(cover);
     const within = daysBetween(enrolledOn, death) < PMJJBY_LIEN_DAYS;
     const afterJune2021 = cmp(enrolledOn, "2021-06-01") >= 0;

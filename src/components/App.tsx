@@ -853,6 +853,13 @@ export default function App() {
                 ))}
               </ul>
               <p className="fine">{UI.demoNote[lang]}</p>
+              <a className="chat-link" href={withBase("/chat")}>
+                <span className="chat-link-title">{UI.chatLinkTitle[lang]}</span>
+                <span className="chat-link-body">{UI.chatLinkBody[lang]}</span>
+                <span className="p-go" aria-hidden="true">
+                  {UI.chatLinkGo[lang]} →
+                </span>
+              </a>
             </div>
           ) : (
             <>

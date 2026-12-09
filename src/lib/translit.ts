@@ -34,12 +34,12 @@ const LOANWORDS: Record<string, string> = {
   "स्टेशन": "Station", "अस्पताल": "Hospital", "ट्रक": "Truck", "बस": "Bus", "मोटरसाइकिल": "Motorcycle",
   "गाँव": "Village", "गांव": "Village", "थाना": "Police Station", "नहर": "Canal", "नदी": "River", "खेत": "Field",
   "पुल": "Bridge", "मंदिर": "Temple", "स्कूल": "School", "कॉलोनी": "Colony", "मोहल्ला": "Mohalla",
-  "देवी": "Devi", "कुमार": "Kumar", "प्रसाद": "Prasad", "सिंह": "Singh", "यादव": "Yadav", "राय": "Rai",
+  "देवी": "Devi", "कुमार": "Kumar", "प्रसाद": "Prasad", "सिंह": "Singh", "यादव": "Yadav", "राय": "Rai", "पासवान": "Paswan",
   "बेगूसराय": "Begusarai", "मुज़फ़्फ़रपुर": "Muzaffarpur", "गया": "Gaya", "पटना": "Patna",
   "दरभंगा": "Darbhanga", "मधुबनी": "Madhubani", "सीतामढ़ी": "Sitamarhi", "वैशाली": "Vaishali",
   // Tamil names and words whose conventional English spelling differs from the letters
   "லட்சுமி": "Lakshmi", "லக்ஷ்மி": "Lakshmi", "லஷ்மி": "Lakshmi", "முருகன்": "Murugan", "செல்வி": "Selvi",
-  "கணேசன்": "Ganesan", "சுப்பிரமணியன்": "Subramanian", "கிருஷ்ணன்": "Krishnan", "வயல்": "Field", "சாலை": "Road",
+  "கணேசன்": "Ganesan", "பிரியா": "Priya", "சுப்பிரமணியன்": "Subramanian", "கிருஷ்ணன்": "Krishnan", "வயல்": "Field", "சாலை": "Road",
   "தஞ்சாவூர்": "Thanjavur", "மதுரை": "Madurai", "சென்னை": "Chennai", "கோயம்புத்தூர்": "Coimbatore",
 };
 
@@ -57,6 +57,9 @@ function translitWord(word: string): string {
   }
   const chars = [...w];
   let out = "";
+  // Whether the last sound written was a vowel: Hindi drops a medial inherent "a" between a vowel and
+  // a consonant that carries its own vowel (V C a C V: "कमला" -> Kamla, "मनरेगा" -> Manrega).
+  let afterVowel = false;
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i];
     let next = chars[i + 1];
@@ -71,13 +74,19 @@ function translitWord(word: string): string {
       if (next && next in DEV_MATRAS) {
         out += DEV_MATRAS[next];
         i++;
+        afterVowel = true;
       } else if (next === "्") {
         i++;
+        afterVowel = false;
       } else if (next === "ं" || next === "ँ") {
         out += "an";
         i++;
+        afterVowel = false;
       } else if (i + 1 < chars.length) {
-        out += "a"; // inherent vowel; dropped at word end (schwa deletion)
+        const after = chars[i + 2] === "़" ? chars[i + 3] : chars[i + 2];
+        const drop: boolean = afterVowel && next in DEV_CONS && !!after && after in DEV_MATRAS;
+        if (!drop) out += "a"; // inherent vowel; dropped at word end and in V C _ C V
+        afterVowel = !drop;
       }
     } else if (c in TA_CONS) {
       out += tamilConsonant(chars, i);
@@ -89,7 +98,10 @@ function translitWord(word: string): string {
       } else {
         out += "a";
       }
-    } else if (c in DEV_VOWELS) out += DEV_VOWELS[c];
+    } else if (c in DEV_VOWELS) {
+      out += DEV_VOWELS[c];
+      afterVowel = true;
+    }
     else if (c in TA_VOWELS) out += TA_VOWELS[c];
     else if (c === "ं" || c === "ँ") out += "n";
     else if (c === "ः") out += "h";

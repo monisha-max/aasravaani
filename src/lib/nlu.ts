@@ -554,7 +554,12 @@ export function parseAddress(text: string): AddressParts {
     const parts = src.split(",").map((x) => x.trim()).filter(Boolean);
     const si = parts.findIndex((x) => parseState(x) === out.state);
     const town = si > 0 ? parts[si - 1].replace(/\d+/g, "").trim() : "";
-    if (town && !/(road|nagar|street|lane|colony|marg|sector|block)\b/i.test(town) && town.split(/\s+/).length <= 3) out.village = titleCase(toLatin(town));
+    if (town && !/(road|nagar|street|lane|colony|marg|sector|block)\b|^(dist|district|po|ps|post|ज़िला|जिला)\b/i.test(town) && town.split(/\s+/).length <= 3) out.village = titleCase(toLatin(town));
+    // "..., Thiruvidaimarudur, Dist Thanjavur, Tamil Nadu": the town is the part before the district.
+    else if (si > 1 && /^(dist|district|ज़िला|जिला)\b/i.test(parts[si - 1])) {
+      const t2 = parts[si - 2].replace(/\d+/g, "").trim();
+      if (t2 && !/(road|nagar|street|lane|colony|marg|sector|block)\b/i.test(t2) && t2.split(/\s+/).length <= 3) out.village = titleCase(toLatin(t2));
+    }
   }
   const pinPart = src.match(/(?:पिन|pin|पिनकोड|pincode|அஞ்சல் குறியீடு|பின்)\s*(?:कोड|code)?\s*[:\-]?\s*(.+)$/i);
   const pinDigits = pinPart ? spokenDigits(pinPart[1]) : "";

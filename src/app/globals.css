@@ -492,6 +492,32 @@ a {
   font-weight: 700;
   font-size: 0.9rem;
 }
+/* the way to the chat preview: check or join, not only claim */
+.chat-link {
+  display: grid;
+  gap: 4px;
+  margin-top: 18px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--ink);
+  border-left-width: 5px;
+  border-radius: var(--r);
+  background: var(--sheet);
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform 0.15s;
+}
+.chat-link:hover {
+  transform: translateY(-1px);
+}
+.chat-link-title {
+  font-family: var(--f-display);
+  font-size: 1.12rem;
+  line-height: 1.3;
+}
+.chat-link-body {
+  font-size: 0.88rem;
+  color: var(--ink-2);
+}
 
 /* --------------------------------------------------------------------------------- the log */
 

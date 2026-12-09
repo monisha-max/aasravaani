@@ -10,7 +10,14 @@ import type { NextConfig } from "next";
 const pages = process.env.PAGES === "1";
 
 const nextConfig: NextConfig = pages
-  ? { output: "export", basePath: process.env.NEXT_PUBLIC_BASE_PATH || undefined, images: { unoptimized: true } }
+  ? {
+      output: "export",
+      basePath: process.env.NEXT_PUBLIC_BASE_PATH || undefined,
+      images: { unoptimized: true },
+      // Export /chat as chat/index.html. Without it the export has both chat.html and a chat/ folder
+      // (Next's segment data), and a static host can redirect /chat into the folder, which has no page.
+      trailingSlash: true,
+    }
   : {
       async headers() {
         return [
