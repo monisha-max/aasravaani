@@ -78,10 +78,12 @@ export const CHAT = {
     en: "{amt} for {kind}",
     ta: "{kind} பிரீமியம் {amt}",
   },
+  // The bank's reason, when the line gives one, comes in {reason}; whether the balance was really short
+  // is a separate line, from the balance the passbook prints.
   read_bounce: {
-    hi: "{date} को {kinds} का प्रीमियम नहीं कट पाया, खाते में पैसे कम थे।",
-    en: "On {date}, the {kinds} premium could not be cut. The balance was too low.",
-    ta: "{date} அன்று {kinds} பிரீமியம் கழிக்க முடியவில்லை, கணக்கில் போதிய பணம் இல்லை.",
+    hi: "{date} को बैंक ने {kinds} का प्रीमियम{reason} लौटा दिया।",
+    en: "On {date}, the bank sent back the {kinds} premium{reason}.",
+    ta: "{date} அன்று {kinds} பிரீமியம்{reason} வங்கியால் திருப்பி அனுப்பப்பட்டது.",
   },
   read_none: {
     hi: "इन पन्नों में मुझे बीमा का कोई प्रीमियम नहीं दिखा।",
@@ -108,10 +110,25 @@ export const CHAT = {
     en: "Your {kinds} stopped after {ended}.",
     ta: "உங்கள் {kinds} {ended} க்குப் பிறகு நின்றுவிட்டது.",
   },
-  lapsed_why_bounce: {
-    hi: "{date} को प्रीमियम नहीं कटा, क्योंकि खाते में पैसे कम थे।",
-    en: "The premium was not cut on {date} because the balance was too low.",
-    ta: "கணக்கில் போதிய பணம் இல்லாததால் {date} அன்று பிரீமியம் கழிக்கப்படவில்லை.",
+  lapsed_enough: {
+    hi: "पर पासबुक के हिसाब से उस दिन खाते में {bal} थे, {kinds} के प्रीमियम के लिए काफ़ी। बैंक से लिखकर पूछिए कि प्रीमियम क्यों नहीं कटा।",
+    en: "But the passbook shows {bal} in the account that day, enough for the {kinds} premium. Ask the bank in writing why it was not taken.",
+    ta: "ஆனால் பாஸ்புக்கின்படி அன்று கணக்கில் {bal} இருந்தது, {kinds} பிரீமியத்துக்குப் போதுமானது. ஏன் கழிக்கப்படவில்லை என்று வங்கியிடம் எழுத்துமூலம் கேளுங்கள்.",
+  },
+  lapsed_short: {
+    hi: "उस दिन पासबुक में {bal} थे, {kinds} के प्रीमियम के लिए कम।",
+    en: "The passbook shows {bal} that day, not enough for the {kinds} premium.",
+    ta: "அன்று பாஸ்புக்கில் {bal} இருந்தது, {kinds} பிரீமியத்துக்குப் போதாது.",
+  },
+  lapsed_window_enough: {
+    hi: "नवीकरण वाले हफ़्ते में {kinds} का प्रीमियम कटा ही नहीं, जबकि खाते में कम से कम {bal} थे। बैंक से लिखकर पूछिए कि क्यों।",
+    en: "The {kinds} premium was not taken in the renewal week at all, though the passbook shows at least {bal} in the account. Ask the bank in writing why.",
+    ta: "புதுப்பிக்கும் வாரத்தில் {kinds} பிரீமியம் கழிக்கப்படவே இல்லை, ஆனால் கணக்கில் குறைந்தது {bal} இருந்தது. ஏன் என்று வங்கியிடம் எழுத்துமூலம் கேளுங்கள்.",
+  },
+  lapsed_window_short: {
+    hi: "नवीकरण वाले हफ़्ते में खाते में ज़्यादा से ज़्यादा {bal} थे, {kinds} के प्रीमियम के लिए कम।",
+    en: "In the renewal week the passbook shows at most {bal}, not enough for the {kinds} premium.",
+    ta: "புதுப்பிக்கும் வாரத்தில் கணக்கில் அதிகபட்சம் {bal} இருந்தது, {kinds} பிரீமியத்துக்குப் போதாது.",
   },
   lapsed_why_none: {
     hi: "उसके बाद का प्रीमियम मुझे नहीं दिखा।",
@@ -441,9 +458,14 @@ export const CHAT = {
     ta: "காப்பீட்டு பிரீமியமாக இருக்கலாம். வங்கியில் கேளுங்கள்.",
   },
   g_bounce: {
-    hi: "प्रीमियम नहीं कटा: पैसे कम थे",
-    en: "Premium not cut: balance too low",
-    ta: "பிரீமியம் கழிக்கப்படவில்லை: பணம் போதவில்லை",
+    hi: "बैंक ने प्रीमियम लौटाया",
+    en: "Premium sent back by the bank",
+    ta: "பிரீமியம் வங்கியால் திருப்பப்பட்டது",
+  },
+  g_bounce_insuff: {
+    hi: "प्रीमियम लौटा: 'पैसे कम' लिखा है",
+    en: "Premium sent back: 'insufficient balance'",
+    ta: "பிரீமியம் திருப்பப்பட்டது: 'போதிய இருப்பு இல்லை'",
   },
   g_kisan: { hi: "पीएम-किसान की किस्त", en: "PM-KISAN instalment", ta: "பிஎம்-கிசான் தவணை" },
   g_nrega: { hi: "मनरेगा मज़दूरी", en: "MGNREGA wages", ta: "நூறு நாள் வேலை கூலி" },
@@ -586,7 +608,8 @@ export const CHAT_UI = {
   st_unknown: { hi: "पता नहीं", en: "CAN'T TELL", ta: "தெரியவில்லை" },
   until: { hi: "{d} तक", en: "till {d}", ta: "{d} வரை" },
   ended: { hi: "{d} के बाद बंद", en: "stopped after {d}", ta: "{d} க்குப் பிறகு நின்றது" },
-  bounced: { hi: "{d} को पैसे कम थे", en: "balance short on {d}", ta: "{d} அன்று இருப்பு குறைவு" },
+  bounced: { hi: "{d} को प्रीमियम लौटा", en: "premium sent back {d}", ta: "{d} அன்று பிரீமியம் திரும்பியது" },
+  heldEnough: { hi: "उस दिन खाते में {amt} थे, काफ़ी थे", en: "the account held {amt} that day, enough", ta: "அன்று கணக்கில் {amt} இருந்தது, போதுமானது" },
   cover2l: { hi: "2 लाख का कवर", en: "₹2 lakh cover", ta: "₹2 லட்சம் காப்பீடு" },
   renewLine: { hi: "अगला प्रीमियम {from} से {to} के बीच। खाते में {amt} रखिए।", en: "Next premium between {from} and {to}. Keep {amt} in the account.", ta: "அடுத்த பிரீமியம் {from} முதல் {to} வரை. கணக்கில் {amt} வையுங்கள்." },
   remind: { hi: "कैलेंडर में याद दिलाएँ", en: "Add a calendar reminder", ta: "நாட்காட்டியில் நினைவூட்டு" },

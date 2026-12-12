@@ -41,7 +41,7 @@ import {
   type FaqId,
 } from "./nlu";
 import { firstNumber, readBackDigits, readBackLetters, spokenDigits } from "./numbers";
-import { assess, buildChecklist, carryList, formsToFile, primaryScheme, type Assessment, type DocRoute } from "./rules";
+import { assess, buildChecklist, carryList, formsToFile, primaryScheme, type Assessment, type DocRoute, type SchemeDecision } from "./rules";
 import { titleCase } from "./translit";
 import {
   emptyClaim,
@@ -327,6 +327,76 @@ export function deceasedSpoken(s: Pick<DialogueState, "lang" | "claim" | "spoken
   return ROLE_PHRASE[lang][claim.deceasedRole ?? "other"];
 }
 
+/**
+ * What the passbook shows about a premium the bank did not take, as short spoken lines: the returned
+ * auto-debit and the balance printed beside it, or the balance through the renewal week when no attempt
+ * shows. Shared by the verdict and the bank brief so they say the same thing. Only facts the pages show;
+ * nothing here judges who was at fault.
+ */
+export function missedFacts(decisions: SchemeDecision[], L: Lang): string[] {
+  const amt = (n: number) => rupeesSpoken(n, L);
+  const scheme = (s: Scheme) => SCHEME_SPOKEN[s][L];
+  const missed = decisions
+    .filter((d) => d.verdict === "premium_missed" && d.cover?.missed)
+    .map((d) => ({ scheme: d.scheme, m: d.cover!.missed! }));
+  // Both schemes usually renew together: one returned line each, same day, same balance. Say them once.
+  const groups = new Map<string, typeof missed>();
+  for (const x of missed) {
+    const key = x.m.returned ? `${x.m.returned.date} ${x.m.balance}` : x.scheme;
+    groups.set(key, [...(groups.get(key) ?? []), x]);
+  }
+  const out: string[] = [];
+  for (const g of groups.values()) {
+    const { m } = g[0];
+    if (!m.returned) {
+      if (m.enough && m.window && m.balance != null) {
+        out.push(say(L, "missed_window_enough", {
+          from: formatSpoken(m.window.from, L),
+          to: formatSpoken(m.window.to, L),
+          scheme: scheme(g[0].scheme),
+          bal: amt(m.balance),
+          amt: amt(m.premium),
+        }));
+      }
+      continue;
+    }
+    const date = formatSpoken(m.returned.date, L);
+    const reason = g.some((x) => x.m.insufficient) ? say(L, "missed_reason_insuff") : "";
+    const one = (x: (typeof g)[number]) =>
+      x.m.enough === true
+        ? say(L, "missed_bal_enough_one", { bal: amt(x.m.balance!), amt: amt(x.m.premium) })
+        : x.m.enough === false
+          ? say(L, "missed_bal_short_one", { bal: amt(x.m.balance!), amt: amt(x.m.premium) })
+          : "";
+    if (g.length === 1) {
+      out.push(say(L, "missed_returned_one", { date, scheme: scheme(g[0].scheme), amt: amt(m.premium), reason }));
+      if (one(g[0])) out.push(one(g[0]));
+      continue;
+    }
+    out.push(say(L, "missed_returned_both", { date, reason }));
+    if (m.balance == null) continue;
+    const bal = amt(m.balance);
+    const enough = g.filter((x) => x.m.enough === true);
+    const short = g.filter((x) => x.m.enough === false);
+    const total = g.reduce((s, x) => s + x.m.premium, 0);
+    if (enough.length === g.length && m.balance >= total) out.push(say(L, "missed_bal_enough_all", { bal }));
+    else if (short.length === g.length) out.push(say(L, "missed_bal_short_all", { bal }));
+    else if (enough.length === 1 && short.length === 1) {
+      out.push(say(L, "missed_bal_split", {
+        bal,
+        short_scheme: scheme(short[0].scheme),
+        short_amt: amt(short[0].m.premium),
+        enough_scheme: scheme(enough[0].scheme),
+        enough_amt: amt(enough[0].m.premium),
+      }));
+    } else {
+      // Enough for each premium but not both together, or a line the pages cannot settle: one by one.
+      for (const x of g) if (one(x)) out.push(one(x));
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------
 // A single turn
 // ---------------------------------------------------------------------------------------------
@@ -560,7 +630,9 @@ class Turn {
           this.s.step = "accidentPlace"; // leave continueAnyway; advance() picks the next open question
           return true;
         }
-        this.sayKey("end_kind");
+        // A missed premium is still worth asking about at the bank; "no wasted trip" is for the other cases.
+        const missed = currentAssessment(this.s, this.today).headline === "ask_in_writing";
+        this.sayKey(missed ? "end_missed" : "end_kind");
         this.end();
         return "wait";
       }
@@ -900,6 +972,7 @@ class Turn {
         if (other.verdict === "not_payable" || other.verdict === "unlikely") {
           this.sayKey("v_other_not", { scheme: SCHEME_SPOKEN[other.scheme][L], why: this.why(other.reasons.map((r) => r.code), other.scheme) });
         }
+        if (other.verdict === "premium_missed") this.sayOtherMissed([other]);
       }
       if (eligible.some((d) => d.reasons.some((r) => r.code === "lien_accident_ok"))) this.sayKey("v_lien_accident");
       for (const d of checkBank) this.sayKey("v_check_bank", { scheme: SCHEME_SPOKEN[d.scheme][L] });
@@ -908,6 +981,10 @@ class Turn {
       for (const d of a.decisions.filter((x) => x.verdict === "not_payable" || x.verdict === "unlikely")) {
         this.sayKey("v_other_not", { scheme: SCHEME_SPOKEN[d.scheme][L], why: this.why(d.reasons.map((r) => r.code), d.scheme) });
       }
+      this.sayOtherMissed(a.decisions.filter((x) => x.verdict === "premium_missed"));
+    } else if (a.headline === "ask_in_writing") {
+      this.askInWriting(a);
+      return;
     } else if (a.headline === "do_not_travel") {
       this.doNotTravel(a);
       return;
@@ -925,8 +1002,42 @@ class Turn {
       for (const d of a.decisions.filter((x) => x.verdict === "not_payable")) {
         this.sayKey("v_other_not", { scheme: SCHEME_SPOKEN[d.scheme][L], why: this.why(d.reasons.map((r) => r.code), d.scheme) });
       }
+      this.sayOtherMissed(a.decisions.filter((x) => x.verdict === "premium_missed"));
     }
     if (a.lateNote) this.noteLate();
+  }
+
+  /** The passbook's facts about a premium the bank did not take, then what to ask the bank in writing. */
+  private sayMissed(ds: SchemeDecision[]) {
+    for (const line of missedFacts(ds, this.lang)) this.utter(line);
+    this.sayKey(ds.some((d) => d.cover?.missed?.enough) ? "missed_ask_enough" : "missed_ask");
+  }
+
+  /** One scheme's premium not taken while the other scheme stands: name it, then the facts. */
+  private sayOtherMissed(ds: SchemeDecision[]) {
+    if (!ds.length) return;
+    for (const d of ds) this.sayKey("v_other_missed", { scheme: SCHEME_SPOKEN[d.scheme][this.lang] });
+    this.sayMissed(ds);
+  }
+
+  /**
+   * No scheme stands on these pages, and at least one renewal premium was not taken. Not "don't go":
+   * only the bank can say why its auto-debit did not go through, so say what the passbook shows, what
+   * to ask in writing, and offer the form with the questions printed for the counter.
+   */
+  private askInWriting(a: Assessment) {
+    const L = this.lang;
+    const missed = a.decisions.filter((d) => d.verdict === "premium_missed");
+    const last = missed.map((d) => d.cover!.debit!.txn.date).sort(cmp).pop()!;
+    this.sayKey("v_missed_intro", { last: formatSpoken(last, L), year: missed[0].cover!.coverYear.label });
+    this.sayMissed(missed);
+    for (const d of a.decisions.filter((x) => x.verdict === "not_payable" || x.verdict === "unlikely")) {
+      this.sayKey("v_other_not", { scheme: SCHEME_SPOKEN[d.scheme][L], why: this.why(d.reasons.map((r) => r.code), d.scheme) });
+    }
+    this.sayKey("missed_helpline");
+    if (a.lateNote) this.noteLate();
+    this.sayKey("offer_missed");
+    this.s.step = "continueAnyway";
   }
 
   private noteLate() {
@@ -935,38 +1046,20 @@ class Turn {
     this.sayKey("late_note");
   }
 
+  /** Only for rule exclusions, or no sign of enrolment on these pages. A missed premium is askInWriting. */
   private doNotTravel(a: Assessment) {
     const L = this.lang;
-    const lapsed = a.decisions.find((d) => d.cover?.status === "lapsed");
     const notFound = a.decisions.find((d) => d.cover?.status === "not_found");
-    if (lapsed?.cover?.debit) {
-      const cov = lapsed.cover;
-      // Say the bounces as the passbook shows them: one date, or "in 2025 and 2026" when it kept failing.
-      const bounced = [...cov.failedDebits].sort((x, y) => cmp(y.date, x.date));
-      const years = [...new Set(bounced.map((t) => t.date.slice(0, 4)))].sort();
-      const failed =
-        years.length > 1
-          ? say(L, "v_failed_debit_years", { years: joinList(years, L) })
-          : bounced.length
-            ? say(L, "v_failed_debit", { date: formatSpoken(bounced[0].date, L) })
-            : "";
-      this.sayKey("v_do_not_travel_lapsed", {
-        last: formatSpoken(cov.debit!.txn.date, L),
-        failed,
-        year: cov.coverYear.label,
-      });
-    } else if (notFound) {
-      this.sayKey("v_do_not_travel_notfound", { event: formatSpoken(notFound.cover!.eventDate, L) });
-    } else {
+    if (!notFound) {
       const why = a.decisions.map((d) => this.why(d.reasons.map((r) => r.code), d.scheme)).filter(Boolean);
       this.sayKey("v_do_not_travel_rules", { why: [...new Set(why)].join(" ") });
       this.sayKey("end_kind");
       this.end();
       return;
     }
-    // Lapsed / not found: the bank's record could still differ (another account). Offer, never push.
-    const salvageable = formsToFile(a, { includeDoubtful: true }).length > 0;
-    if (salvageable) {
+    this.sayKey("v_do_not_travel_notfound", { event: formatSpoken(notFound.cover!.eventDate, L) });
+    // The bank's record could still differ (another account). Offer, never push.
+    if (formsToFile(a, { includeDoubtful: true }).length) {
       this.sayKey("offer_continue");
       this.s.step = "continueAnyway";
     } else {
@@ -981,7 +1074,6 @@ class Turn {
     if (codes.includes("lien")) return say(L, "why_lien");
     if (codes.includes("age_cap")) return say(L, "why_age", { scheme: SCHEME_SPOKEN[scheme][L], cap: scheme === "PMSBY" ? 70 : 55 });
     if (codes.includes("cover_not_started")) return say(L, "why_not_started");
-    if (codes.includes("cover_lapsed")) return say(L, "why_lapsed");
     if (codes.includes("not_found")) return say(L, "why_not_found");
     return "";
   }
@@ -1095,7 +1187,9 @@ class Turn {
     }
     if (st === "done") return this.sayKey("done_again");
     if (st === "ended") return this.sayKey("ended_again");
-    if (st === "continueAnyway") return this.sayKey("offer_continue");
+    if (st === "continueAnyway") {
+      return this.sayKey(currentAssessment(this.s, this.today).headline === "ask_in_writing" ? "offer_missed" : "offer_continue");
+    }
     if (st === "claimantRole" && this.s.askedNomineeWho) return this.sayKey("ask_who_nominee");
     this.ask(st);
   }

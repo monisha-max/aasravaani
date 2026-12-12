@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PERSONAS, PASSBOOK_RAMESH, personaById } from "./demo";
+import { PERSONAS, PASSBOOK_HARI, PASSBOOK_RAMESH, personaById } from "./demo";
 import { editSlot, start, switchLanguage, turn, withPassbook, type TurnResult } from "./dialogue";
 import { formValues } from "./fill";
 import { assess } from "./rules";
@@ -116,30 +116,87 @@ describe("demo personas run end to end", () => {
     expect(notes).toBe(1);
   });
 
-  it("Rekha: lapsed cover, honest 'do not travel', ends without preparing forms", () => {
-    const r = play("rekha");
-    expect(r.state.step).toBe("ended");
-    expect(r.state.forms).toEqual([]);
+  it("Rekha: the bank sent back a premium the balance covered: says so, asks in writing, offers the form", () => {
     const p = personaById("rekha")!;
-    const atVerdict = play("rekha", p.lines.indexOf("<passbook>") + 1);
-    expect(said(atVerdict)).toMatch(/बैंक का चक्कर मत लगाइए/);
-    expect(said(atVerdict)).toMatch(/25 मई 2024/);
-    expect(said(atVerdict)).toMatch(/पैसे कम होने से/);
-    expect(said(atVerdict)).toMatch(/2025 और 2026/);
-    expect(said(atVerdict)).toMatch(/बस का किराया/);
-    expect(said(atVerdict)).toMatch(/1800 180 1111/);
-    expect(said(atVerdict)).toMatch(/किसी और खाते/);
     // The verdict comes straight after the story and the passbook: no other questions first.
     expect(p.lines.indexOf("<passbook>")).toBe(1);
+    const atVerdict = play("rekha", 2);
+    const v = said(atVerdict);
+    expect(v).toMatch(/आख़िरी प्रीमियम 25 मई 2024 को कटा था/);
+    expect(v).toMatch(/2026-27 के लिए बीमा चालू नहीं दिखता/);
+    expect(v).toMatch(/26 मई 2026 को बैंक ने दोनों प्रीमियम 'पैसे कम' लिखकर लौटा दिए/);
+    // Rs 96 beside the returns: short of Rs 436, enough for Rs 20.
+    expect(v).toMatch(/96 रुपये/);
+    expect(v).toMatch(/436 रुपये के लिए यह कम था/);
+    expect(v).toMatch(/20 रुपये तो कट सकते थे/);
+    expect(v).toMatch(/बैंक से लिखकर पूछिए/);
+    expect(v).toMatch(/उपभोक्ता आयोग/);
+    expect(v).toMatch(/1800 180 1111/);
+    expect(v).toMatch(/किसी और खाते/);
+    expect(v).toMatch(/सवालों का एक पन्ना/);
+    // Not "don't go": only the bank can say why its own auto-debit did not go through.
+    expect(v).not.toMatch(/चक्कर मत/);
+    expect(v).not.toMatch(/किराया/);
     expect(atVerdict.state.step).toBe("continueAnyway");
+    expect(atVerdict.state.forms).toEqual([]);
   });
 
-  it("Rekha: saying yes to 'prepare anyway' continues with both forms", () => {
-    const p = personaById("rekha")!;
-    const atVerdict = play("rekha", p.lines.indexOf("<passbook>") + 1);
-    const r = turn(atVerdict.state, "हाँ, तैयार कर दीजिए", { today });
+  it("Rekha: says yes, and the claim runs to the end with both forms", () => {
+    const r = play("rekha");
+    expect(r.state.step).toBe("done");
+    expect(r.state.forms).toEqual(["PMSBY", "PMJJBY"]);
+    expect(r.state.claim).toMatchObject({
+      deceasedName: "Hari Prasad Yadav",
+      cause: "electrocution",
+      deathDate: "2026-11-05",
+      accidentPlace: "Bhirha Village",
+      claimantName: "Rekha Yadav",
+      claimantAge: 29,
+      mobile: "9876543213",
+      payeeIfsc: "SBIN0003921",
+      kycDoc: "aadhaar",
+    });
+  });
+
+  it("the missed-premium verdict says the same facts in English and Tamil", () => {
+    const run = (lang: "en" | "ta", lines: string[]) => {
+      let r = start(lang);
+      for (const line of lines) r = turn(r.state, line, { today });
+      return withPassbook(r.state, PASSBOOK_HARI, { today });
+    };
+    const en = run("en", ["My father Hari Prasad Yadav died on 5 November. At 2 in the afternoon that day, he got an electric shock while running the motor in the field.", "52"]);
+    expect(en.state.step).toBe("continueAnyway");
+    expect(said(en)).toMatch(/On 26 May 2026, the bank sent back both premiums, marked 'insufficient balance'\./);
+    expect(said(en)).toMatch(/short of the 436 rupees for PM Jeevan Jyoti Bima, but enough for the PM Suraksha Bima premium of 20 rupees/);
+    expect(said(en)).toMatch(/Ask the bank in writing/);
+    expect(said(en)).not.toMatch(/make the trip/);
+    const ta = run("ta", [
+      "என் அப்பா ஹரி பிரசாத் யாதவ் நவம்பர் ஐந்தாம் தேதி வயலில் மோட்டார் ஓட்டும்போது மின்சாரம் தாக்கி இறந்துவிட்டார். அவருக்கு ஐம்பத்திரண்டு வயது.",
+      "அதே நாள், மதியம் இரண்டு மணி",
+    ]);
+    expect(ta.state.step).toBe("continueAnyway");
+    expect(said(ta)).toMatch(/96 ரூபாய்/);
+    expect(said(ta)).toMatch(/எழுத்துமூலம் கேளுங்கள்/);
+  });
+
+  it("Rekha: saying yes to 'prepare' continues with both forms", () => {
+    const r = turn(play("rekha", 2).state, "हाँ, तैयार कर दीजिए", { today });
     expect(r.state.forms).toEqual(["PMSBY", "PMJJBY"]);
     expect(r.state.step).toBe("accidentPlace");
+  });
+
+  it("Rekha: saying no ends kindly, and still points to the bank in writing", () => {
+    const r = turn(play("rekha", 2).state, "नहीं, रहने दीजिए", { today });
+    expect(r.state.step).toBe("ended");
+    expect(r.state.forms).toEqual([]);
+    expect(said(r)).toMatch(/लिखकर पूछिए/);
+    expect(said(r)).not.toMatch(/किराया/);
+  });
+
+  it("Rekha: asked again, repeats the offer with the questions page", () => {
+    const r = turn(play("rekha", 2).state, "फिर से बोलिए", { today });
+    expect(r.state.step).toBe("continueAnyway");
+    expect(said(r)).toMatch(/सवालों का एक पन्ना/);
   });
 
   it("Anand (English): illness, PMJJBY only, discharge summary is the proof", () => {

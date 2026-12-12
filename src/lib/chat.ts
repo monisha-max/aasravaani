@@ -9,14 +9,14 @@
  * Deterministic, like dialogue.ts: every status comes from rules.ts, never from a language model.
  * Spoken numbers are read back digit by digit; details taken from the passbook are confirmed, not re-read.
  */
-import { formatSpoken, iso, yearOf, cmp, addDays, isISODate, type ISODate } from "./dates";
-import { joinList, rupeesSpoken, speechText } from "./copy";
+import { formatSpoken, iso, yearOf, cmp, isISODate, type ISODate } from "./dates";
+import { joinList, rupeesSpoken, say, speechText } from "./copy";
 import { CHAT, CHIP, chatSay, chipLabel, ID_CARD, KIND, KIND_ANY, KYC_SPOKEN, monthYear, ROLE_SPOKEN, type ChatKey, type ChipKey } from "./chat-copy";
 import { start as claimStart, switchLanguage as claimSwitch, turn as claimTurn, withPassbook as claimPassbook, type DialogueState, type Expect, type TurnOptions, type TurnResult, type Utterance } from "./dialogue";
 import { joiningPremium } from "./joinvalues";
 import { asksRepeat, parseAddress, parseAge, parseAccount, parseDate, parseDeceasedRole, parseKyc, parseMobile, parseNameParts, parseYesNo, saysDontKnow } from "./nlu";
 import { firstNumber, joinTens, norm, readBackDigits, spokenDigits, tokens, wordValue } from "./numbers";
-import { checkCover, coverYearOf, coverYearPaidBy, detectFailedDebits, detectPremiumDebits, isCoverOn, SCHEME_INFO, type CoverStatus } from "./rules";
+import { checkCover, coverYearOf, coverYearPaidBy, detectFailedDebits, detectPremiumDebits, isCoverOn, namesScheme, SCHEME_INFO, type CoverStatus, type MissedRenewal } from "./rules";
 import { hasIndic, titleCase, toLatin } from "./translit";
 import { emptyJoin, SCHEMES, type JoinData, type Lang, type Passbook, type Scheme, type Txn } from "./types";
 
@@ -60,6 +60,8 @@ export interface SchemeCover {
   until: ISODate | null;
   lastPaid: { date: ISODate; amount: number } | null;
   bounced: ISODate | null;
+  /** Lapsed only: the returned renewal and the balance beside it, from the rules engine. */
+  missed: MissedRenewal | null;
 }
 
 export interface CoverSummary {
@@ -220,13 +222,10 @@ function annualPremiums(schemes: Scheme[]): number {
 
 /** What the cover check concludes from a passbook, as of today. Pure; the cover card draws this. */
 export function summarise(pb: Passbook, today: ISODate): CoverSummary {
-  const cy = coverYearOf(today);
-  const latest = pb.txns.reduce<ISODate | null>((m, t) => (!m || cmp(t.date, m) > 0 ? t.date : m), null);
   const schemes = SCHEMES.map((scheme): SchemeCover => {
+    // checkCover already says "can't tell" when the pages end before this year's renewal.
     const c = checkCover(pb, scheme, today);
-    let status = c.status;
-    // "Lapsed" needs pages that reach this year's renewal; older pages only show it was paid before.
-    if (status === "lapsed" && (!latest || cmp(latest, addDays(cy.start, -7)) < 0)) status = "no_evidence";
+    const status = c.status;
     const other: Scheme = scheme === "PMSBY" ? "PMJJBY" : "PMSBY";
     const bounce = c.failedDebits.filter((t) => namesScheme(t.narration, scheme) || !namesScheme(t.narration, other)).pop();
     let until: ISODate | null = null;
@@ -238,6 +237,7 @@ export function summarise(pb: Passbook, today: ISODate): CoverSummary {
       until,
       lastPaid: c.debit ? { date: c.debit.txn.date, amount: c.debit.amount } : null,
       bounced: status === "lapsed" || status === "not_found" ? (bounce?.date ?? null) : null,
+      missed: c.missed,
     };
   });
   const y = cmp(today, iso(yearOf(today), 6, 1)) <= 0 ? yearOf(today) : yearOf(today) + 1;
@@ -263,7 +263,7 @@ export function ledgerRows(pb: Passbook, lang: Lang): LedgerRow[] {
     if (mine.length) return { txn, tone: "maybe", gloss: chatSay(lang, "g_maybe"), scheme: mine[0].scheme };
     if (failed.has(txn)) {
       const scheme = SCHEMES.find((s) => namesScheme(txn.narration, s));
-      return { txn, tone: "bounce", gloss: chatSay(lang, "g_bounce"), scheme };
+      return { txn, tone: "bounce", gloss: chatSay(lang, /INSUF/i.test(txn.narration) ? "g_bounce_insuff" : "g_bounce"), scheme };
     }
     const n = txn.narration.toUpperCase();
     const credit = Number(txn.credit ?? 0) > 0;
@@ -635,7 +635,7 @@ class Turn {
     this.cards.push({ kind: "cover", summary: sum });
     this.line("read_intro", { n: pb.txns.length });
 
-    // What the passbook shows, read aloud: premiums cut, and premiums that bounced.
+    // What the passbook shows, read aloud: premiums cut, and premiums the bank sent back.
     const sure = detectPremiumDebits(pb).filter((d) => d.strength === "confirmed");
     const byDate = groupBy(sure, (d) => d.txn.date);
     for (const [date, ds] of [...byDate].slice(-3)) {
@@ -646,7 +646,8 @@ class Turn {
     const bounces = groupBy(detectFailedDebits(pb), (t) => t.date);
     for (const [date, ts] of [...bounces].slice(-2)) {
       const named = SCHEMES.filter((sc) => ts.some((t) => namesScheme(t.narration, sc)));
-      this.line("read_bounce", { date: this.date(date), kinds: this.kinds(named) });
+      const reason = ts.some((t) => /INSUF/i.test(t.narration)) ? say(lang, "missed_reason_insuff") : "";
+      this.line("read_bounce", { date: this.date(date), kinds: this.kinds(named), reason });
     }
     if (!sure.length && !bounces.size && !sum.schemes.some((x) => x.status === "likely_active")) this.line("read_none");
 
@@ -667,7 +668,16 @@ class Turn {
     const lapsed = of("lapsed");
     for (const group of groupBy(lapsed, (x) => x.until ?? "").values()) {
       this.line("st_lapsed", { kinds: this.kinds(group.map((x) => x.scheme)), ended: this.date(group[0].until!) });
-      if (!group.some((x) => x.bounced) || !bounces.size) this.line("lapsed_why_none");
+      // The balance beside the returned premium, compared by the rules engine. Said once per balance.
+      let said = false;
+      for (const sub of groupBy(group.filter((x) => x.missed?.enough != null && x.missed.balance != null), (x) => `${!!x.missed!.returned} ${x.missed!.enough} ${x.missed!.balance}`).values()) {
+        const m = sub[0].missed!;
+        const bal = this.money(m.balance!);
+        const key = m.returned ? (m.enough ? "lapsed_enough" : "lapsed_short") : m.enough ? "lapsed_window_enough" : "lapsed_window_short";
+        this.line(key, { bal: bal.text, kinds: this.kinds(sub.map((x) => x.scheme)) }, { bal: bal.speech });
+        said = true;
+      }
+      if (!said && (!group.some((x) => x.bounced) || !bounces.size)) this.line("lapsed_why_none");
     }
     for (const l of lapsed) {
       const m = this.money(joiningPremium(l.scheme, this.today));
@@ -1542,10 +1552,6 @@ function latinLine(t: string): string {
 function hasAny(text: string, words: string[]): boolean {
   const n = norm(` ${text} `);
   return words.some((w) => n.includes(norm(w)));
-}
-
-function namesScheme(narration: string, scheme: Scheme): boolean {
-  return scheme === "PMSBY" ? /PMSBY|SURAKSHA|SURKSHA/i.test(narration) : /PMJJBY|JYOTI|JEEVAN/i.test(narration);
 }
 
 /** "UPI/RAHUL KIRANA" -> "Rahul Kirana"; "BY CLG MILK SOCIETY" -> "Milk Society". */

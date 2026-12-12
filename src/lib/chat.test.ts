@@ -123,6 +123,16 @@ describe("lapsed cover: Selvi", () => {
     expect(rs[2].state.step).toBe("checkOffer");
   });
 
+  it("reads the balance beside the returned premium: Rs 12 was short of both", () => {
+    const sum = card([rs[2]], "cover")!.summary;
+    for (const s of sum.schemes) expect(s.missed).toMatchObject({ balance: 12, enough: false });
+    const text = said(rs[2]);
+    expect(text).toContain("வங்கியால் திருப்பி அனுப்பப்பட்டது");
+    expect(text).toMatch(/அன்று பாஸ்புக்கில் ₹12 இருந்தது, .* பிரீமியத்துக்குப் போதாது\./);
+    // Short of the premium: nothing for the bank to explain, so no "enough" line.
+    expect(text).not.toContain("எழுத்துமூலம் கேளுங்கள்");
+  });
+
   it("restarts both and adds a guardian for her minor daughter", () => {
     const j = last(rs).state.join;
     expect(j.schemes).toEqual(["PMSBY", "PMJJBY"]);

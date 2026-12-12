@@ -64,12 +64,42 @@ describe("the one-minute bank brief", () => {
     expect(b.bag[0]).toBe("the printed form, not yet signed");
   });
 
-  it("Rekha: no forms, so no brief (there is nothing to take to the bank)", () => {
-    expect(brief("rekha")).toBeNull();
+  it("Rekha: the missed premium, what the passbook showed that day, and the questions page", () => {
+    const b = brief("rekha")!;
+    expect(b.schemes).toEqual(["PMSBY", "PMJJBY"]);
+    // No scheme shows this year's premium, so the brief names no figure (as the verdict did not).
+    expect(b.amount).toBeNull();
+    expect(b.sections.find((x) => x.id === "claim")!.text).not.toMatch(/लाख|तक/);
+    // The 2024 debit is an earlier year's cover: never shown as this year's.
+    expect(b.debits).toEqual([]);
+    expect(b.missed.map((m) => [m.scheme, m.returnedOn, m.balance, m.premium, m.enough])).toEqual([
+      ["PMSBY", "2026-05-26", 96, 20, true],
+      ["PMJJBY", "2026-05-26", 96, 436, false],
+    ]);
+    const premium = b.sections.find((x) => x.id === "premium")!.text;
+    expect(premium).toBe(b.missedNote);
+    expect(premium).toMatch(/96 रुपये/);
+    expect(premium).toMatch(/दूसरे पन्ने/);
+    expect(premium).not.toMatch(/2024/);
+    expect(b.counter[0]).toMatch(/इस साल का प्रीमियम खाते से नहीं कटा। कृपया लिखकर बताइए/);
+    expect(b.counter[0]).toMatch(/हरि प्रसाद यादव जी को इसकी ख़बर/);
+  });
+
+  it("one scheme paid, one missed: the debit is shown and the missed one is still named", () => {
+    const r = play("sunita");
+    const a = currentAssessment(r.state, today);
+    // Make Jeevan Jyoti's renewal look missed while Suraksha's stands.
+    const j = a.decisions.find((d) => d.scheme === "PMJJBY")!;
+    const missed = { ...j, verdict: "premium_missed" as const, cover: { ...j.cover!, status: "lapsed" as const, missed: { returned: null, insufficient: false, balance: 900, premium: 436, enough: true, window: { from: "2026-05-25", to: "2026-06-01" } } } };
+    const b = buildBrief(r.state, { ...a, decisions: a.decisions.map((d) => (d.scheme === "PMJJBY" ? missed : d)) })!;
+    expect(b.amount).toBe(400_000);
+    expect(b.debits.map((d) => d.scheme)).toEqual(["PMSBY"]);
+    expect(b.missedNote).toMatch(/900 रुपये/);
+    expect(all(b)).toContain(b.missedNote!);
   });
 
   it("is honest: asks politely for a dated acknowledgement, says the bank decides, never promises a free form", () => {
-    for (const id of ["sunita", "lakshmi", "anand"]) {
+    for (const id of ["sunita", "lakshmi", "anand", "rekha"]) {
       const b = brief(id)!;
       expect(b.counter[b.counter.length - 1]).toMatch(/पावती|acknowledgement|ஒப்புகை/);
       expect(b.close).toMatch(/बैंक का फ़ैसला नहीं|not the bank's decision|வங்கியின் முடிவு அல்ல/);
@@ -84,6 +114,6 @@ describe("the one-minute bank brief", () => {
     const speech = briefSpeech(b);
     expect(speech.join(" ")).toContain("six five one two");
     expect(speech.join(" ")).not.toMatch(/\b6512\b/);
-    for (const id of ["sunita", "lakshmi", "anand"]) for (const part of briefSpeech(brief(id)!)) expect(part.length).toBeLessThan(2500);
+    for (const id of ["sunita", "lakshmi", "anand", "rekha"]) for (const part of briefSpeech(brief(id)!)) expect(part.length).toBeLessThan(2500);
   });
 });

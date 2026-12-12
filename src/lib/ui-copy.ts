@@ -3,8 +3,7 @@
  * this file is only what the family reads and taps. Tamil should be reviewed by a native speaker.
  */
 import type { Lang, Scheme } from "./types";
-import type { Verdict } from "./rules";
-import type { DocRoute } from "./rules";
+import type { DocRoute, Headline, Verdict } from "./rules";
 
 type T = Record<Lang, string>;
 
@@ -77,6 +76,12 @@ export const UI = {
   canReceive: { hi: "मिलने की पूरी उम्मीद", en: "Likely payable", ta: "கிடைக்க வாய்ப்புள்ளது" },
   askBankUpTo: { hi: "बैंक से पूछें, इतना तक", en: "Ask the bank, up to", ta: "வங்கியில் கேளுங்கள், இவ்வளவு வரை" },
   nothingDue: { hi: "इस बार बीमा से पैसा मिलता नहीं दिखता", en: "No insurance payout looks likely this time", ta: "இந்த முறை காப்பீட்டுத் தொகை கிடைப்பதாகத் தெரியவில்லை" },
+  // True whether or not the balance covered the premium: "the bank should explain" is said only when it did.
+  missedPremium: {
+    hi: "इस साल का प्रीमियम नहीं कटा। फ़ैसला बैंक के रिकॉर्ड से होगा।",
+    en: "This year's premium was not taken. The bank's records decide.",
+    ta: "இந்த ஆண்டு பிரீமியம் கழிக்கப்படவில்லை. வங்கியின் பதிவுகளே முடிவு செய்யும்.",
+  },
   notBankDecision: {
     hi: "यह आसरा की जाँच है, बैंक का फ़ैसला नहीं। दावा बैंक और बीमा कंपनी तय करते हैं।",
     en: "This is Aasra's check, not the bank's decision. The bank and insurer decide the claim.",
@@ -232,14 +237,16 @@ export const VERDICT_UI: Record<Verdict, T> = {
   eligible: { hi: "बीमा चालू मिला", en: "Cover found active", ta: "காப்பீடு செயலில் உள்ளது" },
   check_with_bank: { hi: "बैंक से पक्का करें", en: "Confirm with the bank", ta: "வங்கியில் உறுதிசெய்யுங்கள்" },
   need_info: { hi: "बैंक जाँच सकता है", en: "The bank can check", ta: "வங்கி சரிபார்க்கலாம்" },
-  unlikely: { hi: "बीमा बंद लगता है", en: "Cover looks lapsed", ta: "காப்பீடு காலாவதியானது போல்" },
+  unlikely: { hi: "प्रीमियम नहीं मिला", en: "No premium found", ta: "பிரீமியம் காணப்படவில்லை" },
   not_payable: { hi: "इस मामले में नहीं देता", en: "Does not pay in this case", ta: "இந்த நிலையில் வழங்காது" },
+  premium_missed: { hi: "प्रीमियम नहीं कटा: बैंक से पूछिए", en: "Premium not taken: ask the bank", ta: "பிரீமியம் கழிக்கப்படவில்லை: வங்கியிடம் கேளுங்கள்" },
 };
 
 /** The stamp's one-line instruction, by overall headline. */
-export const STAMP_LINE: Record<"go_to_bank" | "ask_bank_first" | "do_not_travel" | "keep_talking", T> = {
+export const STAMP_LINE: Record<Headline, T> = {
   go_to_bank: { hi: "बैंक जाइए", en: "GO TO THE BANK", ta: "வங்கிக்குச் செல்லுங்கள்" },
   ask_bank_first: { hi: "पहले बैंक से पूछिए", en: "ASK THE BANK FIRST", ta: "முதலில் வங்கியில் கேளுங்கள்" },
+  ask_in_writing: { hi: "बैंक से लिखित में पूछिए", en: "ASK THE BANK IN WRITING", ta: "வங்கியிடம் எழுத்துமூலம் கேளுங்கள்" },
   do_not_travel: { hi: "चक्कर मत लगाइए", en: "DON'T MAKE THE TRIP", ta: "வீண் பயணம் வேண்டாம்" },
   keep_talking: { hi: "बैंक जाँच करेगा", en: "THE BANK WILL CHECK", ta: "வங்கி சரிபார்க்கும்" },
 };

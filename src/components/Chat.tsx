@@ -992,6 +992,7 @@ function CoverCard({ summary, lang }: { summary: CoverSummary; lang: Lang }) {
           if (isCoverOn(s.status) && s.until) lines.push(chatUi(lang, "until", { d: d(s.until) }));
           if (s.status === "lapsed" && s.until) lines.push(chatUi(lang, "ended", { d: d(s.until) }));
           if (s.bounced) lines.push(chatUi(lang, "bounced", { d: d(s.bounced) }));
+          if (s.missed?.enough && s.missed.returned && s.missed.balance != null) lines.push(chatUi(lang, "heldEnough", { amt: `₹${s.missed.balance}` }));
           return (
             <li key={s.scheme} className={styles.slip}>
               <div>

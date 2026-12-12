@@ -29,11 +29,15 @@ export function Behind({ stt }: { stt: "wispr" | "sarvam" | null }) {
               <li>Fills the official PMSBY and PMJJBY claim-cum-discharge forms from jansuraksha.gov.in, unchanged, in blue ink.</li>
               <li>
                 Finds the cover in the passbook: the <strong>₹20</strong> PMSBY debit and the <strong>₹436</strong> PMJJBY debit (or
-                its pro-rata ₹342 / ₹228 / ₹114), and notices a failed auto-debit.
+                its pro-rata ₹342 / ₹228 / ₹114). When the bank sent a premium back, it reads the balance that day: if the money
+                was there, the claim packet adds a page of questions for the branch.
               </li>
               <li>PMSBY: accidental death, age 18 to 70. PMJJBY: any cause, except a non-accidental death in the first 30 days; cover ends at 55.</li>
               <li>Snakebite or a fall from a tree: the hospital record replaces the FIR and post-mortem, as the form itself says.</li>
-              <li>Account number, IFSC, mobile and PIN are parsed by rules, never taken from the AI, and read back digit by digit.</li>
+              <li>
+                Spoken account numbers, IFSC, mobile and PIN are parsed by rules, never by the AI, and read back digit by digit. Details
+                read off a passbook photo are kept only if their format checks out, and are printed on the form for the family to check.
+              </li>
               <li>Runs with no keys at all: example families, the browser&apos;s own speech, or typing.</li>
             </ul>
           </section>

@@ -82,16 +82,20 @@ export function PassbookCard({ pb, lang }: { pb: Passbook; lang: Lang }) {
 
 // -------------------------------------------------------------------------------------- verdict
 
+/** A missed premium is "ask", not "stop": only the bank can say why it was not taken. */
 export function tone(v: Verdict): "go" | "ask" | "stop" {
   return v === "eligible" ? "go" : v === "unlikely" || v === "not_payable" ? "stop" : "ask";
 }
+
+/** No amount to show: excluded by rule, or no cover on these pages. */
+const noAmount = (v: Verdict) => v === "unlikely" || v === "not_payable" || v === "premium_missed";
 
 function sentence(s: string, lang: Lang) {
   return lang === "en" ? s.charAt(0) + s.slice(1).toLowerCase() : s;
 }
 
 export function VerdictCard({ a, lang, forms }: { a: Assessment; lang: Lang; forms: Scheme[] }) {
-  const possible = a.decisions.filter((d) => d.verdict !== "unlikely" && d.verdict !== "not_payable").reduce((s, d) => s + d.amount, 0);
+  const possible = a.decisions.filter((d) => !noAmount(d.verdict)).reduce((s, d) => s + d.amount, 0);
   const headTone = a.headline === "go_to_bank" ? "go" : a.headline === "do_not_travel" ? "stop" : "ask";
   return (
     <section className={`card verdict tone-${headTone}`} aria-labelledby="verdict-h">
@@ -108,6 +112,8 @@ export function VerdictCard({ a, lang, forms }: { a: Assessment; lang: Lang; for
           <>
             <span>{UI.askBankUpTo[lang]}</span> <strong>{rupees(possible)}</strong>
           </>
+        ) : a.headline === "ask_in_writing" ? (
+          <span>{UI.missedPremium[lang]}</span>
         ) : (
           <span>{UI.nothingDue[lang]}</span>
         )}
@@ -120,7 +126,7 @@ export function VerdictCard({ a, lang, forms }: { a: Assessment; lang: Lang; for
               <span className="vs-kind">{SCHEME_KIND[d.scheme][lang]}</span>
             </span>
             <span className="vs-verdict">{VERDICT_UI[d.verdict][lang]}</span>
-            <span className="vs-amt">{d.verdict === "unlikely" || d.verdict === "not_payable" ? "—" : rupees(d.amount)}</span>
+            <span className="vs-amt">{noAmount(d.verdict) ? "—" : rupees(d.amount)}</span>
             {forms.includes(d.scheme) ? null : <span className="sr-only">{UI.notFiling[lang]}</span>}
           </li>
         ))}
@@ -310,7 +316,7 @@ export function BriefCard({
   }, [counterOpen]);
 
   const on = (id: BriefSectionId) => (playing === id ? " is-reading" : "");
-  const amount = rupees(brief.amount);
+  const amount = brief.amount == null ? null : rupees(brief.amount);
   const debitsByDate = new Map<string, typeof brief.debits>();
   for (const d of brief.debits) debitsByDate.set(d.date, [...(debitsByDate.get(d.date) ?? []), d]);
   const isPlaying = playing !== null;
@@ -363,9 +369,13 @@ export function BriefCard({
                 </span>
               ))}
             </span>
-            <span className="b-amt">
-              <span>{UI.upTo[lang]}</span> <strong>{amount}</strong>
-            </span>
+            {amount ? (
+              <span className="b-amt">
+                <span>{UI.upTo[lang]}</span> <strong>{amount}</strong>
+              </span>
+            ) : (
+              <span className="b-amt b-amt-missed">{UI.missedPremium[lang]}</span>
+            )}
             {brief.last4 && (
               <span className="b-acct">
                 {UI.accountEnds[lang]}
@@ -379,18 +389,21 @@ export function BriefCard({
           <dt>{UI.briefPremium[lang]}</dt>
           <dd>
             {brief.debits.length ? (
-              <ul className="b-debits" lang="en">
-                {[...debitsByDate.values()].map((ds) => (
-                  <li key={ds[0].date}>
-                    <span className="b-date">{dash(ds[0].date)}</span>
-                    {ds.map((d) => (
-                      <span key={d.scheme} className="circled b-debit">
-                        {d.scheme} ₹{d.amount}
-                      </span>
-                    ))}
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className="b-debits" lang="en">
+                  {[...debitsByDate.values()].map((ds) => (
+                    <li key={ds[0].date}>
+                      <span className="b-date">{dash(ds[0].date)}</span>
+                      {ds.map((d) => (
+                        <span key={d.scheme} className="circled b-debit">
+                          {d.scheme} ₹{d.amount}
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+                {brief.missedNote && <p className="b-missed">{brief.missedNote}</p>}
+              </>
             ) : (
               brief.sections.find((x) => x.id === "premium")?.text
             )}
@@ -502,6 +515,11 @@ export function BriefCard({
           {brief.formName && <span>{brief.formName}</span>}
           {brief.last4 && <span>A/c …{brief.last4}</span>}
           {brief.debits.length > 0 && <span>Premium {[...debitsByDate.values()].map((ds) => `${dash(ds[0].date)}: ${ds.map((d) => `₹${d.amount}`).join(" + ")}`).join("; ")}</span>}
+          {brief.missed.map((m) => (
+            <span key={m.scheme}>
+              {m.scheme} ₹{m.premium} not debited{m.returnedOn ? ` (returned ${dash(m.returnedOn)}${m.balance != null ? `, balance ₹${m.balance}` : ""})` : ""}
+            </span>
+          ))}
           {brief.footnote && <span>Claim form footnote {brief.footnote.ref}</span>}
         </div>
         <button type="button" className="btn btn-ink cs-close" onClick={() => setCounterOpen(false)} autoFocus>

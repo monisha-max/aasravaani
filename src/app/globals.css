@@ -1610,6 +1610,13 @@ a {
   font-size: 1.5rem;
   color: var(--go);
 }
+.b-amt-missed {
+  font-weight: 700;
+  color: var(--ask);
+}
+.b-missed {
+  margin: 8px 0 0;
+}
 .b-acct {
   font-size: 0.95rem;
   color: var(--ink-2);

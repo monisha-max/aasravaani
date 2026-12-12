@@ -58,8 +58,9 @@ export const PASSBOOK_MURUGAN: Passbook = {
 };
 
 /**
- * Lapsed cover: the last premiums are May 2024. The 2025 and 2026 auto-debits failed for low balance.
- * This is the "don't make the trip" case.
+ * Lapsed cover: the last premiums are May 2024, and the bank sent back the 2025 and 2026 auto-debits as
+ * "insufficient balance". In 2026 the passbook shows Rs 96 beside each return: short of the Rs 436
+ * Jeevan Jyoti premium, but enough for the Rs 20 Suraksha one. That is the bank's to explain, in writing.
  */
 export const PASSBOOK_HARI: Passbook = {
   holderName: "HARI PRASAD YADAV",
@@ -149,16 +150,24 @@ export const PERSONAS: Persona[] = [
     lang: "hi",
     title: { hi: "रेखा यादव, रोसड़ा", en: "Rekha Yadav, Rosera", ta: "ரேகா யாதவ், ரோசேரா" },
     blurb: {
-      hi: "पिता की मृत्यु। पासबुक में बीमा बंद दिखता है।",
-      en: "Father died. The passbook shows the cover lapsed.",
-      ta: "தந்தை இறந்தார். பாஸ்புக்கில் காப்பீடு காலாவதி.",
+      hi: "पिता की मृत्यु। बैंक ने इस साल का प्रीमियम लौटा दिया।",
+      en: "Father died. The bank sent this year's premium back.",
+      ta: "தந்தை இறந்தார். இந்த ஆண்டு பிரீமியத்தை வங்கி திருப்பி அனுப்பியது.",
     },
-    shows: "Honesty: both 2026 auto-debits bounced, so Aasra says 'don't make the trip' before any more questions, and points to the helpline to check for cover through another account.",
+    shows: "Honesty both ways: the passbook shows no cover this year, and says so plainly. But it also shows Rs 96 in the account the day the bank returned the Rs 20 Suraksha premium as 'insufficient balance'. Aasra says that is for the bank to explain, and prints the questions for the branch to answer in writing with the claim form.",
     passbook: PASSBOOK_HARI,
     lines: [
       "मेरे पिताजी हरि प्रसाद यादव का 5 नवंबर को देहांत हो गया। उसी दिन दोपहर दो बजे, खेत में मोटर चलाते समय करंट लग गया था। बावन साल के थे।",
       "<passbook>",
-      "नहीं, रहने दीजिए",
+      "हाँ, तैयार कर दीजिए",
+      "भिरहा गाँव में",
+      "हाँ, मैं ही नॉमिनी हूँ",
+      "मेरा नाम रेखा यादव है, उनतीस साल",
+      "नौ आठ सात छह पाँच चार तीन दो एक तीन",
+      "हाँ",
+      "मेरा खाता भी वहीं, रोसड़ा शाखा में है। नंबर है दो शून्य नौ तीन एक आठ चार सात छह पाँच दो",
+      "हाँ",
+      "मृत्यु प्रमाण पत्र, एफआईआर, पोस्टमार्टम रिपोर्ट और मेरा आधार कार्ड है।",
     ],
   },
   {

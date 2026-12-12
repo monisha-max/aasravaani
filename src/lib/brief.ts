@@ -8,10 +8,10 @@
  */
 import { CAUSE_SPOKEN, DOC_SPOKEN, SCHEME_SPOKEN, bankSpoken, joinList, lakh, rupeesSpoken, say, speechText, type CopyKey } from "./copy";
 import { formatSpoken, type ISODate } from "./dates";
-import { deceasedSpoken, type DialogueState } from "./dialogue";
+import { deceasedSpoken, missedFacts, type DialogueState } from "./dialogue";
 import { HOSPITAL_RECORD_FOOTNOTE, type FootnoteBox } from "./formmap";
 import { readBackDigits } from "./numbers";
-import { buildChecklist, carryList, primaryScheme, type Assessment } from "./rules";
+import { buildChecklist, carryList, isCoverOn, primaryScheme, type Assessment } from "./rules";
 import type { Lang, Scheme } from "./types";
 import { ui } from "./ui-copy";
 
@@ -32,18 +32,36 @@ export interface BriefDebit {
   amount: number;
 }
 
+/** A renewal premium the bank did not take, as the passbook shows it. For the bank officer's eyes. */
+export interface BriefMissed {
+  scheme: Scheme;
+  /** The returned auto-debit's date, when the passbook shows the attempt. */
+  returnedOn: ISODate | null;
+  balance: number | null;
+  premium: number;
+  enough: boolean | null;
+}
+
 export interface Brief {
   lang: Lang;
   /** The bank as said in the conversation language, and the branch. */
   bank: string | null;
   branch: string | null;
   schemes: Scheme[];
-  /** The most the filed forms can pay, from the rules engine's decisions. */
-  amount: number;
+  /**
+   * The most the filed forms can pay: the sum of their scheme amounts. Null when no filed scheme shows
+   * this year's premium (every one is premium_missed): then the brief names no figure, as the verdict does not.
+   */
+  amount: number | null;
   /** The deceased's name as the bank's records have it (the form's script). */
   formName: string | null;
   last4: string | null;
+  /** Premiums the passbook shows for the cover in force. */
   debits: BriefDebit[];
+  /** Renewal premiums not taken, when a form is filed anyway: the questions page goes with these. */
+  missed: BriefMissed[];
+  /** What the passbook shows about those missed premiums, and the ask. Null when nothing was missed. */
+  missedNote: string | null;
   /** Papers to carry, in order. */
   bag: string[];
   /** Papers they do NOT need, and why, from the form's own footnotes. */
@@ -76,7 +94,7 @@ export function footnoteToShow(state: Pick<DialogueState, "forms" | "claim">, a:
   return route.id === "hospital_record" ? { scheme, box: HOSPITAL_RECORD_FOOTNOTE[scheme] } : null;
 }
 
-/** Returns null when no form is being filed (for example, "don't make the trip"). */
+/** Returns null when no form is being filed (the family said no, or the rules exclude every scheme). */
 export function buildBrief(state: DialogueState, a: Assessment): Brief | null {
   const forms = state.forms;
   if (!forms.length) return null;
@@ -90,7 +108,7 @@ export function buildBrief(state: DialogueState, a: Assessment): Brief | null {
 
   const primary = primaryScheme(forms);
   const decisions = a.decisions.filter((d) => forms.includes(d.scheme));
-  const amount = decisions.filter((d) => d.verdict === "eligible" || d.verdict === "check_with_bank").reduce((s, d) => s + d.amount, 0);
+  const amount = decisions.every((d) => d.verdict === "premium_missed") ? null : decisions.reduce((s, d) => s + d.amount, 0);
   const schemesSpoken = joinList(forms.map((f) => SCHEME_SPOKEN[f][L]), L);
   const name = deceasedSpoken(state);
   // The counter sentences are said BY the family, so "your husband" would be the wrong voice.
@@ -106,14 +124,16 @@ export function buildBrief(state: DialogueState, a: Assessment): Brief | null {
   add("where", where);
 
   // What the claim is, and whose.
-  const claimLine = t("brief_claim", { n: name, schemes: schemesSpoken, amount: lakh(amount, L) });
+  const claimLine = amount == null ? t("brief_claim_only", { n: name, schemes: schemesSpoken }) : t("brief_claim", { n: name, schemes: schemesSpoken, amount: lakh(amount, L) });
   if (last4) {
     const l4 = t("brief_last4", { last4 });
     add("claim", `${claimLine} ${l4}`, `${speechText(claimLine, L)} ${t("brief_last4", { last4: last4Spoken })}`);
   } else add("claim", claimLine);
 
-  // The premium the passbook shows. Grouped by date, because both schemes usually renew together.
+  // The premium the passbook shows for the cover in force. Grouped by date, because both schemes usually
+  // renew together. A lapsed cover's last debit is an earlier year's: never show it as this year's.
   const debits: BriefDebit[] = decisions
+    .filter((d) => d.cover && isCoverOn(d.cover.status))
     .map((d) => d.cover?.debit)
     .filter((d): d is NonNullable<typeof d> => !!d)
     .map((d) => ({ scheme: d.scheme, date: d.txn.date, dateText: formatSpoken(d.txn.date, L), amount: d.amount }));
@@ -123,8 +143,15 @@ export function buildBrief(state: DialogueState, a: Assessment): Brief | null {
     [...byDate.values()].map((ds) => t("brief_debit_on", { date: ds[0].dateText, amounts: joinList(ds.map((d) => rupeesSpoken(d.amount, L)), L) })),
     L,
   );
-  if (debits.length) add("premium", `${t("brief_premium", { debits: debitsSpoken })} ${t("brief_show_passbook")}`);
-  else add("premium", t("brief_premium_ask"));
+  // A renewal the bank did not take: the same facts the verdict said, and where the questions are.
+  const missedDecisions = decisions.filter((d) => d.verdict === "premium_missed" && d.cover?.missed);
+  const missed: BriefMissed[] = missedDecisions.map((d) => {
+    const m = d.cover!.missed!;
+    return { scheme: d.scheme, returnedOn: m.returned?.date ?? null, balance: m.balance, premium: m.premium, enough: m.enough };
+  });
+  const missedNote = missed.length ? [...missedFacts(missedDecisions, L), t("brief_missed_ask")].join(" ") : null;
+  const premiumParts = [debits.length ? `${t("brief_premium", { debits: debitsSpoken })} ${t("brief_show_passbook")}` : "", missedNote ?? ""].filter(Boolean);
+  add("premium", premiumParts.length ? premiumParts.join(" ") : t("brief_premium_ask"));
 
   // The bag.
   const decision = a.decisions.find((d) => d.scheme === primary);
@@ -162,16 +189,16 @@ export function buildBrief(state: DialogueState, a: Assessment): Brief | null {
   if (nominee) add("nominee", nominee);
 
   // What to say at the counter.
-  const first = [
-    t("counter_claim", { n: counterName, schemes: schemesSpoken }),
-    last4 ? t("counter_last4", { last4 }) : "",
+  const premiumLine = [
     debits.length ? t("counter_premium", { debits: debitsSpoken }) : "",
-  ].filter(Boolean).join(" ");
-  const firstSpoken = [
-    t("counter_claim", { n: counterName, schemes: schemesSpoken }),
-    last4 ? t("counter_last4", { last4: last4Spoken }) : "",
-    debits.length ? t("counter_premium", { debits: debitsSpoken }) : "",
-  ].filter(Boolean).join(" ");
+    missed.length ? t("counter_missed_premium", { n: counterName }) : "",
+  ].filter(Boolean);
+  const first = [t("counter_claim", { n: counterName, schemes: schemesSpoken }), last4 ? t("counter_last4", { last4 }) : "", ...premiumLine]
+    .filter(Boolean)
+    .join(" ");
+  const firstSpoken = [t("counter_claim", { n: counterName, schemes: schemesSpoken }), last4 ? t("counter_last4", { last4: last4Spoken }) : "", ...premiumLine]
+    .filter(Boolean)
+    .join(" ");
   const counter = [first];
   const counterSpoken = [firstSpoken];
   if (footnote && c.cause) {
@@ -201,6 +228,8 @@ export function buildBrief(state: DialogueState, a: Assessment): Brief | null {
     formName: c.deceasedName,
     last4,
     debits,
+    missed,
+    missedNote,
     bag,
     notNeeded,
     missing,

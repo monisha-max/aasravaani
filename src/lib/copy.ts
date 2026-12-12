@@ -269,20 +269,88 @@ export const COPY = {
     en: "The cover was less than 30 days old, but this was an accident, so the Jeevan Jyoti claim still applies.",
     ta: "காப்பீடு தொடங்கி 30 நாட்கள் ஆகவில்லை, ஆனால் இது விபத்து என்பதால் ஜீவன் ஜோதி கோரிக்கை பொருந்தும்.",
   },
-  v_do_not_travel_lapsed: {
-    hi: "मुझे आपको सच बताना चाहिए। इस पासबुक में आख़िरी प्रीमियम {last} को कटा था। {failed}इसलिए {year} के लिए बीमा चालू नहीं दिखता। अभी बैंक का चक्कर मत लगाइए, बस का किराया और दिन की मज़दूरी बचाइए। पहले हेल्पलाइन 1800 180 1111 पर फ़ोन करके पूछ लीजिए कि कहीं किसी और खाते से बीमा तो नहीं था।",
-    en: "I should be honest with you. The last premium in this passbook was paid on {last}. {failed}So the insurance doesn't look active for {year}. Please don't make the trip to the bank yet; keep the bus fare and the day's wages. First call the helpline, 1800 180 1111, and ask whether there was cover through another account.",
-    ta: "உங்களிடம் உண்மையைச் சொல்ல வேண்டும். இந்தப் பாஸ்புக்கில் கடைசி பிரீமியம் {last} அன்று கட்டப்பட்டது. {failed}அதனால் {year} ஆண்டுக்கு காப்பீடு செயலில் இல்லை எனத் தெரிகிறது. இப்போதைக்கு வங்கிக்குப் போக வேண்டாம், பேருந்துக் கட்டணமும் ஒரு நாள் கூலியும் மிச்சமாகும். முதலில் 1800 180 1111 உதவி எண்ணில் அழைத்து, வேறு கணக்கில் காப்பீடு இருந்ததா என்று கேளுங்கள்.",
+  v_other_missed: {
+    hi: "{scheme} का इस साल का प्रीमियम खाते से नहीं कटा।",
+    en: "For {scheme}, this year's premium was not taken from the account.",
+    ta: "{scheme} திட்டத்துக்கான இந்த ஆண்டு பிரீமியம் கணக்கிலிருந்து கழிக்கப்படவில்லை.",
   },
-  v_failed_debit: {
-    hi: "उसके बाद {date} को खाते में पैसे कम होने से प्रीमियम नहीं कट पाया। ",
-    en: "After that, on {date}, the premium could not be debited because of low balance. ",
-    ta: "அதன் பிறகு {date} அன்று கணக்கில் பணம் குறைவாக இருந்ததால் பிரீமியம் கழிக்கப்படவில்லை. ",
+  // A premium the bank did not take. The passbook's "insufficient balance" is the bank's reason; the
+  // balance printed beside it is what we compare. Never a promise: only what the passbook shows, and
+  // what to ask for in writing.
+  v_missed_intro: {
+    hi: "मुझे आपको सच बताना चाहिए। इस पासबुक में आख़िरी प्रीमियम {last} को कटा था। उसके बाद का प्रीमियम नहीं दिखता, इसलिए {year} के लिए बीमा चालू नहीं दिखता।",
+    en: "I should be honest with you. The last premium in this passbook was paid on {last}. No premium shows after that, so the insurance doesn't look active for {year}.",
+    ta: "உங்களிடம் உண்மையைச் சொல்ல வேண்டும். இந்தப் பாஸ்புக்கில் கடைசி பிரீமியம் {last} அன்று கட்டப்பட்டது. அதன் பிறகு பிரீமியம் எதுவும் இல்லை, அதனால் {year} ஆண்டுக்கு காப்பீடு செயலில் இல்லை எனத் தெரிகிறது.",
   },
-  v_failed_debit_years: {
-    hi: "उसके बाद {years}, दोनों बार खाते में पैसे कम होने से प्रीमियम नहीं कट पाया। ",
-    en: "After that, in {years}, the premium could not be debited because of low balance. ",
-    ta: "அதன் பிறகு {years} இரண்டு முறையும் கணக்கில் பணம் குறைவாக இருந்ததால் பிரீமியம் கழிக்கப்படவில்லை. ",
+  missed_reason_insuff: {
+    hi: " 'पैसे कम' लिखकर",
+    en: ", marked 'insufficient balance'",
+    ta: " 'போதிய இருப்பு இல்லை' என்று",
+  },
+  missed_returned_one: {
+    hi: "{date} को बैंक ने {scheme} के {amt}{reason} लौटा दिए।",
+    en: "On {date}, the bank sent back the {scheme} premium of {amt}{reason}.",
+    ta: "{date} அன்று {scheme} பிரீமியம் {amt}{reason} வங்கியால் திருப்பி அனுப்பப்பட்டது.",
+  },
+  missed_returned_both: {
+    hi: "{date} को बैंक ने दोनों प्रीमियम{reason} लौटा दिए।",
+    en: "On {date}, the bank sent back both premiums{reason}.",
+    ta: "{date} அன்று இரண்டு பிரீமியங்களும்{reason} வங்கியால் திருப்பி அனுப்பப்பட்டன.",
+  },
+  missed_bal_enough_one: {
+    hi: "पर पासबुक के हिसाब से उस दिन खाते में {bal} थे, यानी {amt} से ज़्यादा।",
+    en: "But the passbook shows {bal} in the account that day, more than {amt}.",
+    ta: "ஆனால் பாஸ்புக்கின்படி அன்று கணக்கில் {bal} இருந்தது. அது பிரீமியத்தை விட அதிகம்.",
+  },
+  missed_bal_short_one: {
+    hi: "उस दिन पासबुक में {bal} थे, जो {amt} से कम है।",
+    en: "The passbook shows {bal} that day, less than {amt}.",
+    ta: "அன்று பாஸ்புக்கில் {bal} இருந்தது. அது பிரீமியத்தை விடக் குறைவு.",
+  },
+  missed_bal_enough_all: {
+    hi: "पर पासबुक के हिसाब से उस दिन खाते में {bal} थे, जो दोनों प्रीमियम के लिए काफ़ी थे।",
+    en: "But the passbook shows {bal} in the account that day, enough for both.",
+    ta: "ஆனால் பாஸ்புக்கின்படி அன்று கணக்கில் {bal} இருந்தது. அது இரண்டுக்கும் போதுமானது.",
+  },
+  missed_bal_short_all: {
+    hi: "उस दिन पासबुक में {bal} थे, जो प्रीमियम से कम है।",
+    en: "The passbook shows {bal} that day, less than the premium.",
+    ta: "அன்று பாஸ்புக்கில் {bal} இருந்தது. அது பிரீமியத்தை விடக் குறைவு.",
+  },
+  missed_bal_split: {
+    hi: "पासबुक के हिसाब से उस दिन खाते में {bal} थे। {short_scheme} के {short_amt} के लिए यह कम था, पर {enough_scheme} के {enough_amt} तो कट सकते थे।",
+    en: "The passbook shows {bal} in the account that day. That was short of the {short_amt} for {short_scheme}, but enough for the {enough_scheme} premium of {enough_amt}.",
+    ta: "பாஸ்புக்கின்படி அன்று கணக்கில் {bal} இருந்தது. அது {short_scheme} பிரீமியத்துக்குப் போதாது, ஆனால் {enough_amt} {enough_scheme} பிரீமியத்தைக் கழித்திருக்க முடியும்.",
+  },
+  missed_window_enough: {
+    hi: "{from} से {to} के बीच {scheme} का प्रीमियम कटा ही नहीं, जबकि पासबुक के हिसाब से उस पूरे समय खाते में कम से कम {bal} थे, यानी {amt} से ज़्यादा।",
+    en: "Between {from} and {to}, the {scheme} premium was not taken at all, though the passbook shows at least {bal} in the account the whole time, more than {amt}.",
+    ta: "{from} முதல் {to} வரை {scheme} பிரீமியம் கழிக்கப்படவே இல்லை. ஆனால் பாஸ்புக்கின்படி அந்த நாட்கள் முழுவதும் கணக்கில் குறைந்தது {bal} இருந்தது. அது பிரீமியத்தை விட அதிகம்.",
+  },
+  missed_ask_enough: {
+    hi: "इसका जवाब बैंक को देना चाहिए। बैंक से लिखकर पूछिए कि प्रीमियम क्यों नहीं कटा, और क्या खाताधारक को इसकी ख़बर दी गई थी। ऐसे कुछ मामलों में उपभोक्ता आयोग ने बैंक को ज़िम्मेदार ठहराया है।",
+    en: "That is for the bank to explain. Ask the bank in writing why the premium was not taken, and whether the account holder was told. In some cases like this, consumer commissions have held the bank responsible.",
+    ta: "இதற்கு வங்கிதான் விளக்கம் தர வேண்டும். பிரீமியம் ஏன் கழிக்கப்படவில்லை, கணக்குதாரருக்கு அது தெரிவிக்கப்பட்டதா என்று வங்கியிடம் எழுத்துமூலம் கேளுங்கள். இது போன்ற சில வழக்குகளில் நுகர்வோர் ஆணையம் வங்கியைப் பொறுப்பாக்கியுள்ளது.",
+  },
+  missed_ask: {
+    hi: "बैंक जाएँ तो लिखकर पूछिए कि क्या खाताधारक को बताया गया था कि प्रीमियम नहीं कटा।",
+    en: "When you go to the bank, ask them in writing whether the account holder was told that the premium had not been taken.",
+    ta: "வங்கிக்குச் செல்லும்போது, பிரீமியம் கழிக்கப்படவில்லை என்று கணக்குதாரருக்குத் தெரிவிக்கப்பட்டதா என்று எழுத்துமூலம் கேளுங்கள்.",
+  },
+  missed_helpline: {
+    hi: "साथ ही हेल्पलाइन 1800 180 1111 पर पूछ लीजिए कि कहीं किसी और खाते से बीमा तो नहीं था।",
+    en: "Also call the helpline, 1800 180 1111, and ask whether there was cover through another account.",
+    ta: "மேலும் 1800 180 1111 உதவி எண்ணில் அழைத்து, வேறு கணக்கில் காப்பீடு இருந்ததா என்று கேளுங்கள்.",
+  },
+  offer_missed: {
+    hi: "क्या मैं दावे का फ़ॉर्म तैयार कर दूँ, साथ में बैंक के लिए सवालों का एक पन्ना?",
+    en: "Shall I prepare the claim form, with a page of questions for the bank?",
+    ta: "கோரிக்கைப் படிவத்தையும், வங்கிக்கான கேள்விகள் அடங்கிய ஒரு பக்கத்தையும் தயார் செய்யட்டுமா?",
+  },
+  end_missed: {
+    hi: "ठीक है। जब भी बैंक जाएँ, छूटे हुए प्रीमियम के बारे में लिखकर पूछिए। मेरी संवेदनाएँ आपके परिवार के साथ हैं। कभी भी ज़रूरत हो, मैं यहीं हूँ।",
+    en: "Alright. Whenever you go to the bank, ask them in writing about the missed premium. My condolences to your family. I'm here whenever you need me.",
+    ta: "சரி. எப்போது வங்கிக்குச் சென்றாலும், கழிக்கப்படாத பிரீமியம் பற்றி எழுத்துமூலம் கேளுங்கள். உங்கள் குடும்பத்துக்கு என் இரங்கல்கள். எப்போது தேவைப்பட்டாலும் நான் இங்கே இருக்கிறேன்.",
   },
   v_do_not_travel_rules: {
     hi: "मुझे आपको सच बताना चाहिए। {why} अभी बैंक का चक्कर मत लगाइए। कोई सवाल हो तो हेल्पलाइन 1800 180 1111 पर पूछ सकते हैं।",
@@ -308,11 +376,6 @@ export const COPY = {
     hi: "{scheme} का बीमा {cap} साल की उम्र पर ख़त्म हो जाता है। अगर उम्र अलग है, तो बैंक का रिकॉर्ड मान्य होगा।",
     en: "{scheme} cover ends at age {cap}. If the age is different, the bank's record decides.",
     ta: "{scheme} காப்பீடு {cap} வயதில் முடிகிறது. வயது வேறு என்றால் வங்கிப் பதிவே இறுதி.",
-  },
-  why_lapsed: {
-    hi: "इस साल का प्रीमियम पासबुक में नहीं दिखता।",
-    en: "This year's premium does not appear in the passbook.",
-    ta: "இந்த ஆண்டு பிரீமியம் பாஸ்புக்கில் இல்லை.",
   },
   why_not_started: {
     hi: "इस साल का प्रीमियम मृत्यु के बाद कटा, और बीमा कटने की तारीख़ से ही शुरू होता है।",
@@ -469,6 +532,11 @@ export const COPY = {
     en: "A claim under {schemes} in {n}'s name, up to {amount}.",
     ta: "{n} அவர்களின் பெயரில் {schemes} கோரிக்கை, {amount} வரை.",
   },
+  brief_claim_only: {
+    hi: "{n} के नाम पर {schemes} का दावा।",
+    en: "A claim under {schemes} in {n}'s name.",
+    ta: "{n} அவர்களின் பெயரில் {schemes} கோரிக்கை.",
+  },
   brief_last4: {
     hi: "खाते के आख़िरी चार अंक: {last4}।",
     en: "The account ends in {last4}.",
@@ -535,6 +603,16 @@ export const COPY = {
     hi: "पासबुक में प्रीमियम कटा है, {debits}। यह देखिए।",
     en: "The passbook shows the premium, {debits}. Here it is.",
     ta: "பாஸ்புக்கில் பிரீமியம் கழிக்கப்பட்டுள்ளது, {debits}. இதோ பாருங்கள்.",
+  },
+  brief_missed_ask: {
+    hi: "बैंक से इसका जवाब लिखकर माँगिए। सवाल फ़ॉर्म के साथ, दूसरे पन्ने पर छपे हैं।",
+    en: "Ask the bank for a written answer. The questions are printed on page 2 of the packet.",
+    ta: "இதற்கு வங்கியிடம் எழுத்துமூலம் பதில் கேளுங்கள். கேள்விகள் தொகுப்பின் இரண்டாம் பக்கத்தில் அச்சிடப்பட்டுள்ளன.",
+  },
+  counter_missed_premium: {
+    hi: "इस साल का प्रीमियम खाते से नहीं कटा। कृपया लिखकर बताइए कि क्यों नहीं कटा, और क्या {n} को इसकी ख़बर दी गई थी। सवाल इस पन्ने पर लिखे हैं।",
+    en: "This year's premium was not taken from the account. Could you please tell me in writing why, and whether {n} was told? The questions are on this page.",
+    ta: "இந்த ஆண்டு பிரீமியம் கணக்கிலிருந்து கழிக்கப்படவில்லை. ஏன் என்றும், {n} அவர்களுக்குத் தெரிவிக்கப்பட்டதா என்றும் எழுத்துமூலம் சொல்லுங்கள். கேள்விகள் இந்தப் பக்கத்தில் உள்ளன.",
   },
   counter_ack: {
     hi: "फ़ॉर्म लेने के बाद, कृपया तारीख़ वाली पावती दे दीजिए।",

@@ -27,7 +27,7 @@ export const PASSBOOK_GEETA: Passbook = {
   ],
 };
 
-/** Tamil Nadu. Both covers paid in 2025; the May 2026 auto-debits bounced for low balance. */
+/** Tamil Nadu. Both covers paid in 2025; the bank sent back the May 2026 auto-debits with Rs 12 in the account, short of either premium. */
 export const PASSBOOK_SELVI: Passbook = {
   holderName: "SELVI K",
   accountNumber: "5038291746",
@@ -40,11 +40,11 @@ export const PASSBOOK_SELVI: Passbook = {
     { date: "2025-05-27", narration: "PMSBY RENEWAL", debit: 20, balance: 4600 },
     { date: "2025-05-27", narration: "PMJJBY RENEWAL", debit: 436, balance: 4164 },
     { date: "2025-09-02", narration: "ATM WDL", debit: 2500, balance: 1664 },
-    { date: "2026-03-15", narration: "UPI/MEDICAL", debit: 1452, balance: 212 },
-    { date: "2026-05-27", narration: "ATD RETURN INSUFF BAL PMSBY", balance: 212 },
-    { date: "2026-05-27", narration: "ATD RETURN INSUFF BAL PMJJBY", balance: 212 },
-    { date: "2026-07-03", narration: "BY CLG MILK SOCIETY", credit: 4100, balance: 4312 },
-    { date: "2026-10-10", narration: "CASH WDL", debit: 2000, balance: 2312 },
+    { date: "2026-03-15", narration: "UPI/MEDICAL", debit: 1652, balance: 12 },
+    { date: "2026-05-27", narration: "ATD RETURN INSUFF BAL PMSBY", balance: 12 },
+    { date: "2026-05-27", narration: "ATD RETURN INSUFF BAL PMJJBY", balance: 12 },
+    { date: "2026-07-03", narration: "BY CLG MILK SOCIETY", credit: 4100, balance: 4112 },
+    { date: "2026-10-10", narration: "CASH WDL", debit: 2000, balance: 2112 },
   ],
 };
 

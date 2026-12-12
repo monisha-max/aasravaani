@@ -12,7 +12,9 @@ import {
   detectPremiumDebits,
   formsToFile,
   pmjjbyProRataPremium,
+  renewalPremium,
 } from "./rules";
+import { PASSBOOK_HARI } from "./demo";
 import { emptyClaim, type ClaimData, type Passbook } from "./types";
 import { ageNearerBirthday, isISODate } from "./dates";
 
@@ -34,6 +36,8 @@ const lapsedPassbook: Passbook = {
     { date: "2024-05-25", narration: "PMJJBY PREMIUM", debit: 436 },
     // May 2025 and May 2026 renewals missing: low balance.
     { date: "2026-05-26", narration: "ATD RETURN INSUFF BAL", debit: 0 },
+    // The pages run past 1 June, the last day the renewal could be debited.
+    { date: "2026-07-03", narration: "CASH WDL", debit: 50 },
   ],
 };
 
@@ -120,6 +124,95 @@ describe("checkCover", () => {
     const c = checkCover(lapsedPassbook, "PMSBY", "2026-09-14");
     expect(c.failedDebits.length).toBe(1);
     expect(c.explanation).toMatch(/failed auto-debit/);
+  });
+});
+
+describe("missed renewal: the balance beside the returned premium", () => {
+  const ret = (narration: string, balance?: number) => ({ date: "2026-05-27", narration, debit: 0, ...(balance == null ? {} : { balance }) });
+  const paid2025 = [
+    { date: "2025-05-27", narration: "PMSBY PREMIUM", debit: 20, balance: 900 },
+    { date: "2025-05-27", narration: "PMJJBY PREMIUM", debit: 436, balance: 464 },
+  ];
+  const pb = (...txns: Passbook["txns"]): Passbook => ({ txns: [...paid2025, ...txns, { date: "2026-08-01", narration: "CASH WDL", debit: 50, balance: 10 }] });
+
+  it("Rekha's passbook: Rs 96 was enough for Rs 20, not for Rs 436", () => {
+    const s = checkCover(PASSBOOK_HARI, "PMSBY", "2026-11-05");
+    expect(s.status).toBe("lapsed");
+    expect(s.missed).toMatchObject({ insufficient: true, balance: 96, premium: 20, enough: true, window: null });
+    expect(s.missed!.returned!.date).toBe("2026-05-26");
+    const j = checkCover(PASSBOOK_HARI, "PMJJBY", "2026-11-05");
+    expect(j.missed).toMatchObject({ balance: 96, premium: 436, enough: false });
+    const d = decidePMSBY({ claim: claim({ cause: "electrocution", deathDate: "2026-11-05" }), passbook: PASSBOOK_HARI });
+    expect(d.verdict).toBe("premium_missed");
+    expect(d.reasons.map((r) => r.code)).toContain("bank_to_explain");
+    const dj = decidePMJJBY({ claim: claim({ cause: "electrocution", deathDate: "2026-11-05" }), passbook: PASSBOOK_HARI });
+    expect(dj.reasons.map((r) => r.code)).toContain("ask_if_told");
+    expect(dj.reasons.map((r) => r.code)).not.toContain("bank_to_explain");
+  });
+
+  it("one line for both schemes needs both premiums together", () => {
+    const both = (bal: number) => pb(ret("ATD RETURN INSUFF BAL PMSBY/PMJJBY", bal));
+    expect(checkCover(both(212), "PMSBY", "2026-09-14").missed!.enough).toBeNull(); // >= 20, < 456: cannot say
+    expect(checkCover(both(212), "PMJJBY", "2026-09-14").missed!.enough).toBe(false);
+    expect(checkCover(both(12), "PMSBY", "2026-09-14").missed!.enough).toBe(false);
+    expect(checkCover(both(500), "PMSBY", "2026-09-14").missed!.enough).toBe(true);
+    expect(checkCover(both(500), "PMJJBY", "2026-09-14").missed!.enough).toBe(true);
+  });
+
+  it("a line naming neither scheme is read the same way", () => {
+    const c = checkCover(pb(ret("ATD RETURN INSUFF BAL", 300)), "PMSBY", "2026-09-14");
+    expect(c.missed).toMatchObject({ balance: 300, enough: null });
+  });
+
+  it("reads the balance from the nearest earlier line when the return has none", () => {
+    const c = checkCover(pb({ date: "2026-05-20", narration: "CASH DEP", credit: 200, balance: 700 }, ret("ATD RETURN PMSBY")), "PMSBY", "2026-09-14");
+    expect(c.missed).toMatchObject({ balance: 700, enough: true, insufficient: false });
+    expect(checkCover(lapsedPassbook, "PMSBY", "2026-09-14").missed).toMatchObject({ balance: null, enough: null });
+  });
+
+  it("no attempt at all: the balance through the renewal week", () => {
+    const held = pb({ date: "2026-05-20", narration: "CASH DEP", credit: 2000, balance: 2464 });
+    const c = checkCover(held, "PMSBY", "2026-09-14");
+    expect(c.status).toBe("lapsed");
+    expect(c.missed).toMatchObject({ returned: null, balance: 2464, enough: true, window: { from: "2026-05-25", to: "2026-06-01" } });
+    const low = pb({ date: "2026-05-20", narration: "CASH WDL", debit: 460, balance: 4 });
+    expect(checkCover(low, "PMSBY", "2026-09-14").missed).toMatchObject({ balance: 4, enough: false });
+    // Pages that stop inside the window cannot say.
+    const stops: Passbook = { txns: [...paid2025, { date: "2026-05-28", narration: "CASH DEP", credit: 10, balance: 474 }] };
+    expect(checkCover(stops, "PMSBY", "2026-05-30").missed).toBeNull(); // still in last year's cover
+  });
+
+  it("compares with the premium due at that renewal: Rs 12 and Rs 330 before June 2022", () => {
+    expect([renewalPremium("PMSBY", "2021-06-01"), renewalPremium("PMJJBY", "2021-06-01")]).toEqual([12, 330]);
+    expect([renewalPremium("PMSBY", "2022-06-01"), renewalPremium("PMJJBY", "2022-06-01")]).toEqual([20, 436]);
+    const old: Passbook = {
+      txns: [
+        { date: "2020-05-27", narration: "PMSBY PREMIUM", debit: 12, balance: 400 },
+        { date: "2021-05-27", narration: "ATD RETURN INSUFF BAL PMSBY", debit: 0, balance: 15 },
+        { date: "2021-08-01", narration: "CASH WDL", debit: 5, balance: 10 },
+      ],
+    };
+    expect(checkCover(old, "PMSBY", "2021-09-14").missed).toMatchObject({ premium: 12, balance: 15, enough: true });
+  });
+
+  it("pages that stop inside the auto-debit window cannot say it was missed: the bank had until 1 June", () => {
+    const midWindow: Passbook = { txns: [...paid2025, { date: "2026-05-28", narration: "CASH DEP", credit: 10, balance: 474 }] };
+    const c = checkCover(midWindow, "PMSBY", "2026-09-14");
+    expect(c.status).toBe("no_evidence");
+    expect(c.explanation).toMatch(/end on 2026-05-28, before the 2026-27 premium was due by 2026-06-01/);
+    const onTheDay: Passbook = { txns: [...paid2025, { date: "2026-06-01", narration: "CASH DEP", credit: 10, balance: 474 }] };
+    expect(checkCover(onTheDay, "PMSBY", "2026-09-14").status).toBe("lapsed");
+    // A returned attempt on 26 May with nothing after it: the bank could still have taken it by 1 June.
+    const endsOnReturn: Passbook = { txns: lapsedPassbook.txns.filter((t) => t.date <= "2026-05-26") };
+    expect(checkCover(endsOnReturn, "PMSBY", "2026-09-14").status).toBe("no_evidence");
+  });
+
+  it("pages that end before this year's renewal cannot say it was missed", () => {
+    const early: Passbook = { txns: [...paid2025, { date: "2026-03-01", narration: "CASH WDL", debit: 100, balance: 364 }] };
+    const c = checkCover(early, "PMSBY", "2026-09-14");
+    expect(c.status).toBe("no_evidence");
+    expect(c.explanation).toMatch(/cannot tell whether it was paid/);
+    expect(decidePMSBY({ claim: claim({ cause: "road_accident", deathDate: "2026-09-14" }), passbook: early }).verdict).toBe("check_with_bank");
   });
 });
 
@@ -276,10 +369,33 @@ describe("assessment", () => {
     expect(formsToFile(a)).toEqual(["PMJJBY"]);
   });
 
-  it("lapsed cover: honest 'do not travel'", () => {
+  it("lapsed cover: ask the bank in writing, never 'do not travel'", () => {
     const a = assess({ claim: claim({ cause: "road_accident", deathDate: "2026-09-14" }), passbook: lapsedPassbook }, "2026-10-01");
-    expect(a.headline).toBe("do_not_travel");
+    expect(a.headline).toBe("ask_in_writing");
+    expect(a.decisions.map((d) => d.verdict)).toEqual(["premium_missed", "premium_missed"]);
+    expect(a.totalLikely).toBe(0);
+    // Filed only when the family says yes.
     expect(formsToFile(a)).toEqual([]);
+    expect(formsToFile(a, { includeDoubtful: true })).toEqual(["PMSBY", "PMJJBY"]);
+  });
+
+  it("'do not travel' stays for rule exclusions and no sign of enrolment", () => {
+    const notJoined: Passbook = {
+      txns: [
+        { date: "2026-04-10", narration: "CASH DEP", credit: 1000, balance: 1000 },
+        { date: "2026-08-01", narration: "CASH WDL", debit: 500, balance: 500 },
+      ],
+    };
+    const a = assess({ claim: claim({ cause: "illness", deathDate: "2026-09-14" }), passbook: notJoined }, "2026-10-01");
+    expect(a.decisions.map((d) => d.verdict)).toEqual(["not_payable", "unlikely"]);
+    expect(a.headline).toBe("do_not_travel");
+  });
+
+  it("illness with a missed Jeevan Jyoti premium: ask in writing, Suraksha still excluded", () => {
+    const a = assess({ claim: claim({ cause: "illness", deathDate: "2026-11-05" }), passbook: PASSBOOK_HARI }, "2026-11-28");
+    expect(a.decisions.map((d) => d.verdict)).toEqual(["not_payable", "premium_missed"]);
+    expect(a.headline).toBe("ask_in_writing");
+    expect(formsToFile(a, { includeDoubtful: true })).toEqual(["PMJJBY"]);
   });
 
   it("late filing is a note, never a rejection", () => {

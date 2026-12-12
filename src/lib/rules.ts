@@ -66,6 +66,18 @@ export function pmjjbyProRataPremium(month: number): number {
 /** PMJJBY Rules para 4: "insurance cover shall not be available for death (other than due to accident) occurring during the first 30 days". */
 export const PMJJBY_LIEN_DAYS = 30;
 
+/**
+ * The full annual premium the bank should debit at the renewal for the cover year starting `coverStart`.
+ * The current Rules (w.e.f. 1.6.2022) set Rs 20 and Rs 436; before that revision they were Rs 12 and Rs 330.
+ */
+export function renewalPremium(scheme: Scheme, coverStart: ISODate): number {
+  if (cmp(coverStart, "2022-06-01") < 0) return scheme === "PMSBY" ? 12 : 330;
+  return SCHEME_INFO[scheme].premiums[0];
+}
+
+/** The auto-debit window opens this many days before cover starts: "after 25th May and not later than on 1st of June". */
+const RENEWAL_LEAD_DAYS = 7;
+
 // ---------------------------------------------------------------------------------------------
 // Cover year
 // ---------------------------------------------------------------------------------------------
@@ -175,7 +187,29 @@ export interface CoverCheck {
   firstEnrolment: ISODate | null;
   /** Auto-debit returns ("insufficient balance") seen around the renewal date. */
   failedDebits: Txn[];
+  /** Lapsed covers only: what the passbook shows about the renewal that was not paid. */
+  missed: MissedRenewal | null;
   explanation: string;
+}
+
+/**
+ * The renewal that should have paid for the event's cover year, as the passbook shows it. A returned
+ * auto-debit marked "insufficient balance" is the bank's reason, not a fact we have checked; the balance
+ * printed on the passbook is what lets the family check it.
+ */
+export interface MissedRenewal {
+  /** The returned auto-debit for this scheme, when the bank's attempt shows in the passbook. */
+  returned: Txn | null;
+  /** The returned line gives "insufficient balance" as the reason. */
+  insufficient: boolean;
+  /** The balance the passbook shows: on the returned line, or through the renewal window when no attempt shows. */
+  balance: number | null;
+  /** The annual premium due at that renewal. */
+  premium: number;
+  /** true: the balance covered the premium. false: it did not. null: the pages cannot say. */
+  enough: boolean | null;
+  /** When no attempt shows: the renewal window the balance was read over. */
+  window: { from: ISODate; to: ISODate } | null;
 }
 
 const FAILED_DEBIT = /(INSUF|INSUFF|RETURN|RTN|FAIL|BOUNCE|UNPAID|REJECT)/i;
@@ -183,6 +217,74 @@ const FAILED_DEBIT = /(INSUF|INSUFF|RETURN|RTN|FAIL|BOUNCE|UNPAID|REJECT)/i;
 /** Passbook lines that look like a failed premium auto-debit. */
 export function detectFailedDebits(pb: Passbook): Txn[] {
   return pb.txns.filter((t) => FAILED_DEBIT.test(t.narration ?? "") && /(ATD|AUTO|PMSBY|PMJJBY|PREM|INS|SI\b|ECS|NACH)/i.test(t.narration ?? ""));
+}
+
+/** Whether a returned auto-debit line names this scheme. A line may name neither. */
+export function namesScheme(narration: string, scheme: Scheme): boolean {
+  return scheme === "PMSBY" ? /PMSBY|SURAKSHA|SURKSHA/i.test(narration) : /PMJJBY|JYOTI|JEEVAN/i.test(narration);
+}
+
+/** The balance on a line, or on the nearest earlier line that prints one (a returned debit moves no money). */
+function balanceOn(pb: Passbook, txn: Txn): number | null {
+  for (let i = pb.txns.indexOf(txn); i >= 0; i--) {
+    const b = pb.txns[i].balance;
+    if (b != null && Number.isFinite(Number(b))) return Number(b);
+  }
+  return null;
+}
+
+/**
+ * Compares the passbook balance with the premium at the renewal that did not happen.
+ *  - If the bank's attempt shows (a returned auto-debit for this scheme, from two months before cover
+ *    starts up to the event), the balance on that line decides. Of several attempts, the one with the
+ *    most money behind it counts: one attempt with enough is enough to ask about. A line that names
+ *    neither scheme may have been both premiums together, so it counts as enough only if it covered both.
+ *  - If no attempt shows, the balance through the auto-debit window (25 May to 1 June) decides, and only
+ *    when the pages run past the window: enough if it never fell below the premium, short if it never
+ *    reached it.
+ */
+function missedRenewal(pb: Passbook, scheme: Scheme, cy: { start: ISODate }, eventDate: ISODate, failed: Txn[]): MissedRenewal {
+  const premium = renewalPremium(scheme, cy.start);
+  const other: Scheme = scheme === "PMSBY" ? "PMJJBY" : "PMSBY";
+  const tries = failed.filter(
+    (t) => cmp(t.date, addDays(cy.start, -60)) >= 0 && cmp(t.date, eventDate) <= 0 && (namesScheme(t.narration, scheme) || !namesScheme(t.narration, other)),
+  );
+  if (tries.length) {
+    const scored = tries.map((t) => ({ t, balance: balanceOn(pb, t) }));
+    const best = scored.filter((x) => x.balance != null).sort((a, b) => b.balance! - a.balance!)[0] ?? scored[scored.length - 1];
+    // One line for one scheme is that premium. A line naming both, or neither, was the two together.
+    const alone = namesScheme(best.t.narration, scheme) && !namesScheme(best.t.narration, other);
+    const need = alone ? premium : premium + renewalPremium(other, cy.start);
+    const enough = best.balance == null ? null : best.balance >= need ? true : best.balance < premium ? false : null;
+    return { returned: best.t, insufficient: /INSUF/i.test(best.t.narration), balance: best.balance, premium, enough, window: null };
+  }
+
+  const window = { from: addDays(cy.start, -RENEWAL_LEAD_DAYS), to: cy.start };
+  const entering = pb.txns.filter((t) => cmp(t.date, window.from) < 0 && t.balance != null).pop();
+  const inside = pb.txns.filter((t) => cmp(t.date, window.from) >= 0 && cmp(t.date, window.to) <= 0 && t.balance != null);
+  const runsPast = pb.txns.some((t) => cmp(t.date, window.to) > 0);
+  const balances = [...(entering ? [entering] : []), ...inside].map((t) => Number(t.balance));
+  if (!runsPast || !balances.length) return { returned: null, insufficient: false, balance: null, premium, enough: null, window };
+  const low = Math.min(...balances);
+  const high = Math.max(...balances);
+  if (low >= premium) return { returned: null, insufficient: false, balance: low, premium, enough: true, window };
+  if (high < premium) return { returned: null, insufficient: false, balance: high, premium, enough: false, window };
+  return { returned: null, insufficient: false, balance: null, premium, enough: null, window };
+}
+
+/** The missed renewal, for the bank's reading. Plain English, like the rest of `explanation`. */
+function missedNote(m: MissedRenewal, scheme: Scheme): string {
+  if (m.returned) {
+    const head = ` On ${m.returned.date} the ${scheme} auto-debit was returned ("${m.returned.narration.trim()}")`;
+    if (m.balance == null) return `${head}.`;
+    if (m.enough === true) return `${head}, while the passbook shows a balance of Rs ${m.balance}, more than the Rs ${m.premium} premium.`;
+    if (m.enough === false) return `${head}; the passbook shows Rs ${m.balance}, less than the Rs ${m.premium} premium.`;
+    return `${head}; the passbook shows Rs ${m.balance}.`;
+  }
+  if (!m.window || m.enough == null) return "";
+  return m.enough
+    ? ` No ${scheme} auto-debit appears from ${m.window.from} to ${m.window.to}, though the balance stayed at Rs ${m.balance} or more, above the Rs ${m.premium} premium.`
+    : ` From ${m.window.from} to ${m.window.to} the balance was at most Rs ${m.balance}, below the Rs ${m.premium} premium.`;
 }
 
 /**
@@ -210,7 +312,7 @@ export function checkCover(pb: Passbook, scheme: Scheme, eventDate: ISODate): Co
     const d = daysBetween(t.date, cy.start);
     return d >= -60 && d <= 400;
   });
-  const base = { scheme, eventDate, coverYear: cy, history, firstEnrolment, failedDebits };
+  const base = { scheme, eventDate, coverYear: cy, history, firstEnrolment, failedDebits, missed: null };
   const failedNote = failedDebits.length
     ? ` The passbook also shows ${failedDebits.length === 1 ? "a failed auto-debit" : "failed auto-debits"} (${failedDebits.map((t) => `${t.date} "${t.narration.trim()}"`).join(", ")}).`
     : "";
@@ -234,13 +336,29 @@ export function checkCover(pb: Passbook, scheme: Scheme, eventDate: ISODate): Co
       return { ...base, status: "no_evidence", coverFrom: null, coverTo: null, debit: null, explanation: `These pages do not cover the ${scheme} renewal period (May to ${eventDate}), so we cannot tell.${failedNote}` };
     }
     const last = history[history.length - 1];
+    const lastPaid = `The last ${scheme} premium we found (Rs ${last.amount} on ${last.txn.date}) paid for cover year ${coverYearPaidBy(last.txn.date, scheme, last.amount).label}.`;
+    // "Lapsed" needs pages that reach the last day the renewal could be debited (1 June). Pages that stop
+    // earlier, even inside the auto-debit window, only show it had not been taken yet.
+    const latest = pb.txns.reduce<ISODate | null>((m, t) => (!m || cmp(t.date, m) > 0 ? t.date : m), null);
+    if (!latest || cmp(latest, cy.start) < 0) {
+      return {
+        ...base,
+        status: "no_evidence",
+        coverFrom: null,
+        coverTo: null,
+        debit: null,
+        explanation: `${lastPaid} These pages end${latest ? ` on ${latest}` : ""}, before the ${cy.label} premium was due by ${cy.start}, so we cannot tell whether it was paid.`,
+      };
+    }
+    const missed = missedRenewal(pb, scheme, cy, eventDate, failedDebits);
     return {
       ...base,
       status: "lapsed",
       coverFrom: null,
       coverTo: null,
       debit: last,
-      explanation: `The last ${scheme} premium we found (Rs ${last.amount} on ${last.txn.date}) paid for cover year ${coverYearPaidBy(last.txn.date, scheme, last.amount).label}. No premium was found for ${cy.label}, the year of ${eventDate}.${failedNote}`,
+      missed,
+      explanation: `${lastPaid} No premium was found for ${cy.label}, the year of ${eventDate}.${failedNote}${missedNote(missed, scheme)}`,
     };
   }
 
@@ -280,10 +398,12 @@ export function checkCover(pb: Passbook, scheme: Scheme, eventDate: ISODate): Co
  * eligible        - the rules and the passbook both say this claim should pay
  * check_with_bank - plausible, but only the bank's enrolment record can confirm
  * unlikely        - no sign of enrolment in the pages shown; worth one phone call, not a trip
- * not_payable     - the rules exclude this claim (wrong cause, lapsed cover, lien, age)
+ * premium_missed  - enrolled, but this year's premium was not taken. The insurer will go by the premium;
+ *                   why it was not taken is the bank's to answer, in writing
+ * not_payable     - the rules exclude this claim (wrong cause, cover not yet started, lien, age)
  * need_info       - we have not collected enough yet
  */
-export type Verdict = "eligible" | "check_with_bank" | "unlikely" | "not_payable" | "need_info";
+export type Verdict = "eligible" | "check_with_bank" | "unlikely" | "premium_missed" | "not_payable" | "need_info";
 
 export interface Reason {
   code: string;
@@ -424,10 +544,16 @@ function coverToVerdict(cover: CoverCheck, reasons: Reason[]): { verdict: Verdic
       return { verdict: "not_payable", reasons: [...reasons, { code: "cover_not_started", text: cover.explanation }] };
     case "lapsed":
       return {
-        verdict: "not_payable",
+        verdict: "premium_missed",
         reasons: [
           ...reasons,
           { code: "cover_lapsed", text: cover.explanation },
+          cover.missed?.enough
+            ? {
+                code: "bank_to_explain",
+                text: "The account held enough for the premium, yet it was not taken. Ask the branch to explain in writing why, and whether the account holder was told. In some cases like this, consumer commissions have held the bank responsible.",
+              }
+            : { code: "ask_if_told", text: "Ask the branch in writing whether the account holder was told that the premium had not been taken." },
           { code: "ask_bank", text: "If another account or a later passbook page shows the premium, the answer changes. The bank's enrolment record is final." },
         ],
       };
@@ -706,12 +832,18 @@ export function checklistComplete(items: DocItem[]): boolean {
 // Overall assessment
 // ---------------------------------------------------------------------------------------------
 
+export type Headline = "go_to_bank" | "ask_bank_first" | "ask_in_writing" | "do_not_travel" | "keep_talking";
+
 export interface Assessment {
   decisions: SchemeDecision[];
   totalLikely: number;
   totalPossible: number;
-  /** The plain-language next step. Never says "rejected" for lateness: the forms only say "preferably within 30 days". */
-  headline: "go_to_bank" | "ask_bank_first" | "do_not_travel" | "keep_talking";
+  /**
+   * The plain-language next step. Never says "rejected" for lateness: the forms only say "preferably within 30 days".
+   * "do_not_travel" is for rule exclusions and no sign of enrolment; a premium the bank did not take is
+   * "ask_in_writing", because only the bank can say why.
+   */
+  headline: Headline;
   daysSinceDeath: number | null;
   lateNote: string | null;
 }
@@ -721,10 +853,12 @@ export function assess(input: DecideInput, today: ISODate): Assessment {
   const totalLikely = decisions.filter((d) => d.verdict === "eligible").reduce((s, d) => s + d.amount, 0);
   const totalPossible = decisions.filter((d) => d.verdict === "eligible" || d.verdict === "check_with_bank").reduce((s, d) => s + d.amount, 0);
 
-  let headline: Assessment["headline"];
+  const all = (...vs: Verdict[]) => decisions.every((d) => vs.includes(d.verdict));
+  let headline: Headline;
   if (decisions.some((d) => d.verdict === "eligible")) headline = "go_to_bank";
   else if (decisions.some((d) => d.verdict === "check_with_bank")) headline = "ask_bank_first";
-  else if (decisions.every((d) => d.verdict === "not_payable" || d.verdict === "unlikely")) headline = "do_not_travel";
+  else if (all("not_payable", "unlikely")) headline = "do_not_travel";
+  else if (all("not_payable", "unlikely", "premium_missed")) headline = "ask_in_writing";
   else headline = "keep_talking";
 
   const death = input.claim.deathDate;
@@ -742,10 +876,11 @@ const RULED_OUT = new Set(["not_accident", "lien", "age_cap", "cover_not_started
 
 /**
  * Which scheme forms to prepare. Eligible and check-with-bank always. "need_info" too, because the
- * missing fact (usually the enrolment record) is one the bank holds. "unlikely" and lapsed cover are
- * left out unless the family chooses to go ahead anyway (`includeDoubtful`), for example because they
- * believe another account paid the premium. Rule exclusions (illness under PMSBY, the PMJJBY lien,
- * the age cap) are never prepared: the claim cannot succeed.
+ * missing fact (usually the enrolment record) is one the bank holds. "unlikely" and "premium_missed" are
+ * left out unless the family chooses to go ahead anyway (`includeDoubtful`): because they believe another
+ * account paid the premium, or because they want the bank's written answer on a premium it did not take.
+ * Rule exclusions (illness under PMSBY, the PMJJBY lien, the age cap) are never prepared: the claim
+ * cannot succeed.
  */
 export function formsToFile(a: Assessment, opts: { includeDoubtful?: boolean } = {}): Scheme[] {
   return a.decisions
