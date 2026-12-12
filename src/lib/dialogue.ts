@@ -56,7 +56,8 @@ import {
 } from "./nlu";
 import { firstNumber, norm, readBackDigits, readBackLetters, spokenDigits, tokens } from "./numbers";
 import { TELE_MANAS, tollFreeSentence } from "./helpline";
-import { OTHER_SCHEME_NAMES, mentionsOtherScheme, notADeath, parseMeta, saysDeath } from "./intents";
+import { OTHER_SCHEME_NAMES, mentionsOtherScheme, notADeath, parseCommand, parseMeta, saysDeath } from "./intents";
+import { KYC_SPOKEN } from "./chat-copy";
 import { SCHEME_INFO, assess, buildChecklist, carryList, formsToFile, primaryScheme, type Assessment, type DocRoute, type SchemeDecision } from "./rules";
 import { titleCase } from "./translit";
 import {
@@ -163,7 +164,13 @@ export type DialogueEvent =
   /** The family asked to start again and said yes: everything written so far is cleared. */
   | { type: "restart" }
   /** A helpline was just said aloud; the screen shows it as a number to tap, after utterance `after`. */
-  | { type: "helpline"; line: "tollfree" | "telemanas"; after: number };
+  | { type: "helpline"; line: "tollfree" | "telemanas"; after: number }
+  /** Voice only: "speak slowly" or "speak faster". The voice changes speed before this turn is spoken. */
+  | { type: "pace"; pace: "slower" | "faster" }
+  /** Voice only, form ready: "what do I say at the bank". The screen reads the bank brief aloud. */
+  | { type: "brief" }
+  /** Voice only, form ready: "save the form". The screen saves the PDF. */
+  | { type: "save" };
 
 export type Expect = "speech" | "yesno" | "digits" | "passbook" | "none";
 
@@ -184,6 +191,11 @@ export interface TurnOptions {
   today: ISODate;
   /** Slot guesses from a language model, if one is configured. Validated before use. */
   hints?: Partial<ClaimData> | null;
+  /**
+   * The answer was spoken, on a screen that can act on "speak slowly", "help", "what do I say at the bank"
+   * and "save the form". Without it (the chat), those words are read as answers like any other.
+   */
+  voice?: boolean;
 }
 
 export function initialState(lang: Lang): DialogueState {
@@ -470,11 +482,15 @@ const ILLNESS_SPOKEN: Record<string, { hi: string; ta: string }> = {
  * in (with "जी" in Hindi), else the form's Latin spelling, else the relation ("your husband").
  */
 export function deceasedSpoken(s: Pick<DialogueState, "lang" | "claim" | "spokenName">): string {
-  const { lang, claim, spokenName } = s;
+  const name = nameSpoken(s);
+  if (name) return s.lang === "hi" ? `${name} जी` : name;
+  return ROLE_PHRASE[s.lang][s.claim.deceasedRole ?? "other"];
+}
+
+/** The deceased's name in the script of the language being spoken, if it was said in it; else as written. */
+function nameSpoken({ lang, claim, spokenName }: Pick<DialogueState, "lang" | "claim" | "spokenName">): string | null {
   const script = lang === "hi" ? /[ऀ-ॿ]/ : lang === "ta" ? /[஀-௿]/ : /^[\x00-\x7F]+$/;
-  const name = spokenName && script.test(spokenName) ? spokenName : claim.deceasedName;
-  if (name) return lang === "hi" ? `${name} जी` : name;
-  return ROLE_PHRASE[lang][claim.deceasedRole ?? "other"];
+  return spokenName && script.test(spokenName) ? spokenName : claim.deceasedName;
 }
 
 /**
@@ -560,12 +576,14 @@ class Turn {
   events: DialogueEvent[] = [];
   private before: ClaimData;
   private expectOverride: Expect | null = null;
+  private voice: boolean;
 
   constructor(prev: DialogueState, text: string, opts?: TurnOptions) {
     this.s = { ...prev, claim: { ...prev.claim }, skipped: [...prev.skipped], forms: [...prev.forms] };
     this.text = text.trim();
     this.today = opts?.today ?? new Date().toISOString().slice(0, 10);
     this.hints = opts?.hints ?? {};
+    this.voice = !!opts?.voice;
     this.before = prev.claim;
   }
 
@@ -621,6 +639,7 @@ class Turn {
       // Neither: they have moved on, so take what they said as usual.
     }
     if (this.offScript()) return;
+    if (this.command()) return;
     if (this.s.verdictGiven && !this.s.confirm && this.lateCorrection()) return;
     if (this.s.step === "done" || this.s.step === "ended") {
       const faq = parseFaq(t);
@@ -747,6 +766,135 @@ class Turn {
         this.reask();
         return true;
     }
+  }
+
+  /**
+   * "Read it back", "how many questions are left", and, when the answer was spoken, "help", "speak slowly",
+   * "what do I say at the bank" and "save the form". Someone who cannot see the screen can ask for anything
+   * on it. Never when the words could be the answer itself. True if handled.
+   */
+  private command(): boolean {
+    if (this.looksLikeAnswer()) return false;
+    const c = parseCommand(this.text);
+    if (!c) return false;
+    const st = this.s.step;
+    const ready = st === "done" && this.s.forms.length > 0;
+    const back = () => {
+      if (st !== "done") this.reask();
+    };
+    switch (c.kind) {
+      case "read_back":
+        this.readBack();
+        back();
+        return true;
+      case "progress":
+        this.progress();
+        return true;
+      case "help":
+        if (!this.voice) return false;
+        this.sayKey(ready ? "help_done" : "help");
+        back();
+        return true;
+      case "pace":
+        if (!this.voice) return false;
+        this.events.push({ type: "pace", pace: c.pace });
+        this.sayKey(c.pace === "slower" ? "pace_slower" : "pace_faster");
+        back();
+        return true;
+      case "brief":
+      case "save":
+        if (!this.voice) return false;
+        if (ready) {
+          if (c.kind === "save") this.sayKey("saving");
+          this.events.push({ type: c.kind });
+        } else if (st === "ended") {
+          this.reask();
+        } else {
+          this.sayKey(c.kind === "brief" ? "brief_not_yet" : "save_not_yet");
+          this.reask();
+        }
+        return true;
+    }
+  }
+
+  /**
+   * Everything written on the form so far, as label and value, in at most three lines: the death, the home
+   * and account, and the person claiming. Numbers are read the way they were confirmed, in groups.
+   */
+  private readBack() {
+    const L = this.lang;
+    const c = this.s.claim;
+    const t = (key: CopyKey, vars: Record<string, string | number> = {}) => say(L, key, vars);
+    const fact = (label: CopyKey, caption: string, spoken = caption) => ({
+      caption: t("rb_fact", { label: t(label), v: caption }),
+      spoken: t("rb_fact", { label: t(label), v: spoken }),
+    });
+    const digits = (label: CopyKey, slot: ConfirmSlot, value: string) => {
+      const r = readback(slot, value, L);
+      return fact(label, r.caption, r.spoken);
+    };
+    const age = (n: number) => ({ caption: t("rb_age_fact", { n }), spoken: t("rb_age_fact", { n }) });
+    const bank = (name: string, branch: string | null) => {
+      const spoken = bankSpoken(name, L);
+      return branch ? t("branch_of", { bank: spoken, branch }) : spoken;
+    };
+
+    const death = [];
+    if (c.deceasedRole && c.deceasedRole !== "other") death.push(fact("rb_who", ROLE_PHRASE[L][c.deceasedRole]));
+    const name = nameSpoken(this.s);
+    if (name) death.push(fact("rb_name", name));
+    if (c.deathDate) death.push(fact("rb_deathDate", formatSpoken(c.deathDate, L)));
+    const cause = this.causeSpoken();
+    if (cause) death.push(fact("rb_cause", L === "hi" ? `${cause} से` : cause));
+    if (isAccident(c.cause)) {
+      const when = [c.accidentSameDay ? t("rb_same_day") : c.accidentDate && formatSpoken(c.accidentDate, L), c.accidentTime && spokenTime(c.accidentTime, L)].filter(Boolean);
+      if (when.length) death.push(fact("rb_accident", when.join(", ")));
+      if (c.accidentPlace) death.push(fact("rb_place", c.accidentPlace));
+    }
+    if (c.deceasedAge != null) death.push(age(c.deceasedAge));
+
+    const home = [];
+    const address = [c.village, c.district, c.state].filter(Boolean).join(", ") || c.address;
+    if (address) home.push(fact("rb_address", address));
+    if (c.pin) home.push(digits("rb_pin", "pin", c.pin));
+    if (c.deceasedAccount) home.push(digits("rb_account", "deceasedAccount", c.deceasedAccount));
+    if (c.deceasedBank) home.push(fact("rb_bank", bank(c.deceasedBank, c.deceasedBranch)));
+
+    const claimant = [];
+    if (c.minorNomineeName) {
+      claimant.push(fact("rb_minor", c.minorNomineeName));
+      if (c.minorNomineeAge != null) claimant.push(age(c.minorNomineeAge));
+    }
+    if (c.claimantName) {
+      claimant.push(fact(this.s.minorSpeaker ? "rb_guardian" : this.s.nomineeOther ? "rb_claimant_other" : "rb_claimant", c.claimantName));
+      if (c.claimantAge != null) claimant.push(age(c.claimantAge));
+    }
+    if (c.mobile) claimant.push(digits("rb_mobile", "mobile", c.mobile));
+    if (c.payeeAccount) claimant.push(digits("rb_payee", "payeeAccount", c.payeeAccount));
+    if (c.payeeBank) claimant.push(fact("rb_payeeBank", bank(c.payeeBank, null)));
+    if (c.payeeIfsc) claimant.push(digits("rb_ifsc", "payeeIfsc", c.payeeIfsc));
+    if (c.kycDoc) claimant.push(fact("rb_kyc", KYC_SPOKEN[c.kycDoc][L]));
+    if (c.docsHave?.length) claimant.push(fact("rb_docs", joinList(c.docsHave.map((d) => DOC_SPOKEN[d]?.[L] ?? d), L)));
+
+    const lines = [death, home, claimant].filter((g) => g.length);
+    if (!lines.length) return this.sayKey("rb_nothing");
+    lines.forEach((g, i) => {
+      const intro = i === 0 ? `${t(this.s.step === "done" ? "rb_intro_done" : "rb_intro")} ` : "";
+      this.utter(intro + g.map((f) => f.caption).join(" "), speechText(intro + g.map((f) => f.spoken).join(" "), L));
+    });
+  }
+
+  /** "How many more questions?": the questions still open, counted to the verdict or to the end of the form. */
+  private progress() {
+    const st = this.s.step;
+    if (st === "done") return this.sayKey("progress_done");
+    if (st === "ended" || st === "continueAnyway") return this.reask();
+    // Before the verdict, the questions after it do not apply yet, so this counts up to the verdict.
+    const n = ORDER.filter((step) => this.applies(step) && !this.isDone(step)).length;
+    const before = !this.s.verdictGiven;
+    if (n <= 1) this.sayKey(before ? "progress_before_one" : "progress_after_one");
+    else this.sayKey(before ? "progress_before" : "progress_after", { n });
+    this.reask();
   }
 
   /** Runs a step's parser for what it writes down, and drops what it would have said. */

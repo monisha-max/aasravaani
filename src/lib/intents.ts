@@ -181,6 +181,91 @@ export function asksLanguage(text: string): Lang | null {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Commands: for someone who cannot see the screen, everything on it has to be askable by voice
+// ---------------------------------------------------------------------------------------------
+
+export type Command =
+  /** "What have you written?": every fact on the form so far, said back. */
+  | { kind: "read_back" }
+  /** "How many more questions?" */
+  | { kind: "progress" }
+  /** "What can I say?" */
+  | { kind: "help" }
+  | { kind: "pace"; pace: "slower" | "faster" }
+  /** "What do I say at the bank?": the bank brief, read aloud. */
+  | { kind: "brief" }
+  /** "Save the form": the filled PDF, downloaded. */
+  | { kind: "save" };
+
+// Each list is phrases, matched inside short utterances only. A long line is an answer, whatever it contains.
+const READ_BACK = [
+  "read it back", "read back", "read the form", "read out the form", "read me the form", "read the form to me", "read it to me", "read it out",
+  "what have you written", "what did you write", "what have you noted", "what is written", "what's written", "what is on the form", "what's on the form",
+  "पढ़कर सुनाइए", "पढ़कर सुनाओ", "पढ़कर सुना दीजिए", "पढ़कर सुना दो", "पढ़ के सुनाइए", "पढ़ के सुनाओ", "पढ़ कर सुनाइए", "पढ़ कर सुनाओ",
+  "क्या लिखा है", "क्या लिख लिया", "क्या लिखा गया", "फ़ॉर्म पढ़", "फॉर्म पढ़", "फ़ॉर्म में क्या", "फॉर्म में क्या",
+  "padhkar sunao", "padhkar sunaiye", "padh ke sunao", "padh kar sunao", "kya likha hai", "kya likh liya", "form padh",
+  "படித்துக் காட்டுங்க", "படித்துக் காட்டுங்கள்", "படிச்சு காட்டுங்க", "படிச்சுக் காட்டுங்க", "படித்துச் சொல்லுங்க", "படிச்சு சொல்லுங்க",
+  "என்ன எழுதினீங்க", "என்ன எழுதியிருக்கீங்க", "என்ன எழுதியிருக்கிறீர்கள்", "படிவத்தைப் படி", "ஃபார்மைப் படி",
+];
+
+/** Not "how long", "how many more" or "कब तक": "how many more days" asks when the money comes, which has its own answer. */
+const PROGRESS = [
+  "how many more questions", "how many questions", "questions left", "questions are left", "what's left", "what is left", "almost done", "nearly done",
+  "कितने सवाल", "कितने प्रश्न", "और कितने सवाल", "कितना बाकी", "कितना बाक़ी", "कितना बचा", "कितने बाकी", "kitne sawal", "kitna baki", "kitna bacha",
+  "எத்தனை கேள்வி", "இன்னும் எவ்வளவு கேள்வி",
+];
+
+const HELP = [
+  "what can i say", "what should i say", "what do i say", "how does this work", "how do i use this",
+  "क्या बोलूं", "क्या बोलूँ", "क्या बोलना है", "क्या कहूं", "क्या कहूँ", "क्या कहना है", "कैसे बोलूं", "कैसे बोलूँ", "कैसे इस्तेमाल",
+  "kya bolun", "kya bolna hai", "kya kahun", "kya kehna hai",
+  "என்ன சொல்லணும்", "என்ன சொல்லலாம்", "என்ன சொல்ல வேண்டும்", "எப்படிப் பயன்படுத்த", "எப்படி பயன்படுத்த",
+];
+/** "Help", alone or with "please": the one word anyone tries first. */
+const HELP_WORDS = new Set(["help", "मदद", "madad", "உதவி"].map(norm));
+const POLITE = new Set(["please", "me", "कीजिए", "करो", "करिए", "चाहिए", "दीजिए", "kijiye", "karo", "chahiye", "pls", "செய்யுங்க", "வேண்டும்", "வேணும்"].map(norm));
+
+/** "Too fast" is not paired with "तेज़": in Hindi "तेज़ बोलिए" means louder as often as faster. */
+const SLOWER = [
+  "speak slowly", "speak slower", "speak more slowly", "talk slowly", "talk slower", "slow down", "slower please", "more slowly", "too fast",
+  "धीरे बोल", "धीरे-धीरे बोल", "धीरे धीरे बोल", "धीरे से बोल", "आराम से बोल", "थोड़ा धीरे", "dheere bol", "dhire bol", "dheere dheere", "aaram se bol",
+  "மெதுவா பேசு", "மெதுவாகப் பேசு", "மெதுவா சொல்லு", "மெதுவாகச் சொல்லு", "கொஞ்சம் மெதுவா",
+];
+const FASTER = [
+  "speak faster", "talk faster", "a bit faster", "faster please", "speak quickly", "speak more quickly",
+  "जल्दी बोल", "जल्दी-जल्दी बोल", "जल्दी जल्दी बोल", "थोड़ा जल्दी", "jaldi bol", "jaldi jaldi",
+  "வேகமா பேசு", "வேகமாகப் பேசு", "கொஞ்சம் வேகமா",
+];
+
+const BRIEF = [
+  "what do i say at the bank", "what should i say at the bank", "what to say at the bank", "what do i tell the bank", "what should i tell the bank", "read the brief", "bank brief",
+  "बैंक में क्या बोल", "बैंक में क्या कह", "बैंक में क्या बता", "बैंक पर क्या बोल", "बैंक वालों से क्या", "bank mein kya bol", "bank me kya bol", "bank mein kya kah", "bank me kya kah",
+  "வங்கியில என்ன சொல்ல", "வங்கியில் என்ன சொல்ல", "பேங்க்ல என்ன சொல்ல", "வங்கியில் என்ன பேச",
+];
+
+const SAVE = [
+  "save the form", "save form", "save it", "save the pdf", "download",
+  "डाउनलोड", "सेव कर", "सेव कीजिए", "सेव करो", "सेव करिए", "फ़ॉर्म सेव", "फॉर्म सेव", "save kar", "save kijiye",
+  "டவுன்லோட்", "சேமியுங்கள்", "சேமியுங்க", "சேமிக்கவும்", "சேவ் பண்ணு", "சேவ் செய்",
+];
+
+/** A voice command, said on its own. Checked only in short lines: in a story the same words mean other things. */
+export function parseCommand(text: string): Command | null {
+  const toks = tokens(text);
+  if (!toks.length || toks.length > 8) return null;
+  // Before help: "बैंक में क्या बोलूँ" has "क्या बोलूँ" in it.
+  if (has(text, BRIEF)) return { kind: "brief" };
+  if (has(text, READ_BACK)) return { kind: "read_back" };
+  if (has(text, PROGRESS)) return { kind: "progress" };
+  if (has(text, SLOWER)) return { kind: "pace", pace: "slower" };
+  if (has(text, FASTER)) return { kind: "pace", pace: "faster" };
+  if (has(text, SAVE)) return { kind: "save" };
+  if (has(text, HELP)) return { kind: "help" };
+  if (toks.length <= 3 && toks.some((t) => HELP_WORDS.has(t)) && toks.every((t) => HELP_WORDS.has(t) || POLITE.has(t))) return { kind: "help" };
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Is this a death claim at all?
 // ---------------------------------------------------------------------------------------------
 

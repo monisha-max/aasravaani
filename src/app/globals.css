@@ -2395,6 +2395,303 @@ a {
   }
 }
 
+/* ------------------------------------------------------------------------------ voice only */
+/* For someone who cannot see the screen well: one huge button across the lower part of the screen, the
+   line being spoken in very large type above it, and nothing else that has to be read. */
+
+.vo-offer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 64px;
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  border: 2px solid var(--ink);
+  border-radius: var(--r);
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.vo-offer:hover {
+  background: var(--paper-2);
+}
+.vo-offer .ear-icon {
+  flex: none;
+}
+.vo-offer strong {
+  display: block;
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+.vo-offer > span > span {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.92rem;
+}
+.vo-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vo-mode .stages,
+.vo-mode .form-pane {
+  display: none;
+}
+.vo-mode .work {
+  grid-template-columns: 1fr;
+}
+.vo-mode .talk {
+  border-right: 0;
+}
+.vo-mode :focus-visible {
+  outline-width: 5px;
+  outline-offset: 4px;
+}
+
+.vo-landing {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 52rem;
+  margin-inline: auto;
+  /* Under the header: two rows on a phone, one on a wide screen. "Use the normal screen" stays in view. */
+  min-height: calc(100dvh - 136px);
+  padding: 12px var(--pad) 16px;
+}
+@media (min-width: 900px) {
+  .vo-landing {
+    min-height: calc(100dvh - 88px);
+  }
+}
+.vo-start,
+.vo-talk {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 20px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--biro);
+  color: #fff;
+  font: inherit;
+  font-family: var(--f-display);
+  line-height: 1.25;
+  text-align: center;
+  box-shadow: 0 4px 0 var(--biro-2);
+  cursor: pointer;
+}
+.vo-start:active,
+.vo-talk:active {
+  transform: translateY(2px);
+}
+.vo-start {
+  flex: 1;
+  font-size: clamp(1.7rem, 7vw, 3rem);
+}
+.vo-start .mic-icon {
+  width: clamp(56px, 16vw, 96px);
+  height: auto;
+}
+.vo-leave,
+.vo-more button {
+  min-height: 52px;
+  padding: 0 18px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  font-size: 1.02rem;
+  cursor: pointer;
+}
+.vo-leave {
+  align-self: center;
+}
+
+.vo {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  /* A readable line on a wide screen; on a phone this is the whole width. */
+  width: 100%;
+  max-width: 52rem;
+  margin-inline: auto;
+  padding: 12px var(--pad) 16px;
+}
+.vo-now {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+/* The newest line sits just above the buttons; older ones scroll away upwards. */
+.vo-now > :first-child {
+  margin-top: auto;
+}
+.vo-now p {
+  color: var(--ink-2);
+  font-size: clamp(1.05rem, 3.6vw, 1.35rem);
+  line-height: 1.4;
+}
+.vo-now p.latest {
+  color: var(--ink);
+  font-size: clamp(1.35rem, 5vw, 2.2rem);
+  font-weight: 600;
+  line-height: 1.32;
+}
+.vo-heard {
+  color: var(--biro);
+  font-family: var(--f-hand);
+  font-size: clamp(1.15rem, 4vw, 1.5rem);
+  line-height: 1.35;
+  /* A long answer is already on the form; two lines are enough to show it was heard. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.vo-heard span {
+  color: var(--ink-2);
+  font-family: var(--f-body);
+  font-size: 0.8em;
+  font-weight: 600;
+}
+.vo-acts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 10px;
+}
+.vo-acts:empty {
+  display: none;
+}
+.vo-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 72px;
+  padding: 10px 14px;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  font-size: clamp(1.1rem, 4.4vw, 1.4rem);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+.vo-btn input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.vo-btn:focus-within {
+  outline: 5px solid var(--focus);
+  outline-offset: 4px;
+}
+.vo-talk {
+  flex: none;
+  min-height: clamp(150px, 30dvh, 320px);
+  font-size: clamp(1.5rem, 6vw, 2.4rem);
+  --lvl: 0;
+}
+/* With big answer buttons above it, the talk button gives up some height so the words still fit. */
+.vo:has(.vo-acts:not(:empty)) .vo-talk {
+  flex-direction: row;
+  gap: 14px;
+  min-height: clamp(110px, 18dvh, 220px);
+  font-size: clamp(1.3rem, 5vw, 2rem);
+}
+.vo:has(.vo-acts:not(:empty)) .vo-talk-icon {
+  flex: none;
+  width: 64px;
+  height: 64px;
+}
+.vo:has(.vo-acts:not(:empty)) .vo-btn {
+  min-height: 60px;
+}
+.vo-talk-icon {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  transform: scale(calc(1 + var(--lvl) * 0.35));
+  transition: transform 0.08s linear;
+}
+.vo-talk .mic-icon {
+  width: 52px;
+  height: 52px;
+}
+.vo-talk.is-listening {
+  background: var(--stop);
+  box-shadow: 0 4px 0 #7d1d16;
+}
+.vo-talk.is-speaking {
+  background: var(--ink);
+  box-shadow: 0 4px 0 #000;
+}
+.vo-talk.is-thinking,
+.vo-talk.is-reading {
+  background: var(--ink-2);
+  box-shadow: 0 4px 0 var(--ink);
+}
+.vo-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* The consent, full screen, read aloud, with the start button filling the lower part. */
+.consent-vo[open] {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 20px max(var(--pad), calc((100% - 52rem) / 2));
+  border-radius: 0;
+}
+.consent-vo h2 {
+  font-size: clamp(1.8rem, 7vw, 2.6rem);
+}
+.consent-vo li {
+  font-size: clamp(1.1rem, 4.4vw, 1.4rem);
+}
+.consent-vo .consent-actions {
+  flex: 1;
+  flex-direction: column;
+}
+.consent-vo .consent-actions .btn-ink {
+  flex: 1;
+  border-radius: 20px;
+  min-height: 36dvh;
+  justify-content: center;
+  font-size: clamp(1.5rem, 6vw, 2.4rem);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -2405,7 +2702,8 @@ a {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .mic.is-listening .mic-ring {
+  .mic.is-listening .mic-ring,
+  .vo-talk-icon {
     transform: none;
   }
 }
@@ -2616,7 +2914,13 @@ a {
   .mic,
   .start,
   .chip,
-  .btn {
+  .btn,
+  .vo-offer,
+  .vo-start,
+  .vo-talk,
+  .vo-btn,
+  .vo-leave,
+  .vo-more button {
     border: 2px solid ButtonText;
   }
   .focus-band {

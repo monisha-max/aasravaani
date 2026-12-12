@@ -29,6 +29,7 @@ The schemes are **PMSBY** (Pradhan Mantri Suraksha Bima Yojana: ₹2 lakh on acc
 
 - **A claim:** [monisha-max.github.io/aasravaani](https://monisha-max.github.io/aasravaani/). Pick one of the four example families to watch a whole claim play out, then press **Start speaking** to try your own.
 - **The chat:** [monisha-max.github.io/aasravaani/chat](https://monisha-max.github.io/aasravaani/chat/). The same engine as a messaging-style chat: claim, check cover, or join.
+- **Voice only:** [monisha-max.github.io/aasravaani/?voice=1](https://monisha-max.github.io/aasravaani/?voice=1). One big button and everything spoken, for someone who cannot see the screen. See [Voice only](#voice-only-for-people-who-cannot-see-the-screen).
 - **On a phone:** scan the code.
 
 The live demo has no API keys. It uses the browser's own speech recognition and voice where the browser has them, and typing always works.
@@ -201,6 +202,46 @@ People don't answer forms the way forms expect. Each of these is pinned by a tes
 - **Late filing:** the form says "preferably within 30 days". That becomes a note, never "time-barred".
 - **Things missing:** no passbook, no phone or no bank account. The forms are still prepared, with those lines left blank.
 
+## Voice only, for people who cannot see the screen
+
+<p align="center"><img src="docs/readme/voice.png" width="100%" alt="Three phones in voice-only mode. One big button: a blue panel filling the screen says Touch anywhere on the screen to talk to Aasra, with Use the normal screen below it. Read it back: Aasra reads the form so far, Who died: your husband, Name: Ramesh Kumar, Date of death: 20 November 2026, Cause: a road accident, Place: Near Barauni Chowk, then asks the next question; below are a dark Aasra is speaking button and Hear again, Read it back and Help. The bank brief, spoken: Your one-minute brief for the bank, Go to Canara Bank, Hosur Road branch, with buttons for What do I say at the bank, Read it back and Save the form."></p>
+
+A person who cannot see the screen well, or cannot read it, can still make the claim by ear. In voice only, the screen becomes one big button and Aasra speaks every line.
+
+**Turning it on**
+
+- **On the home page**, the first thing is *"Can't see the screen well? Use voice only"*.
+- **A link:** [/?voice=1](https://monisha-max.github.io/aasravaani/?voice=1). `?voice=0` turns it off.
+- **On the home screen:** the installed app has a **Voice only** shortcut.
+- **The phone remembers** the choice for next time. **Use the normal screen** switches back, and the answers carry over.
+
+**How it talks**
+
+- **The consent is read aloud** before the microphone opens, since it cannot be read off the screen.
+- **Aasra listens after every line**, with no second tap. A short rising tone says it is listening, and a falling one says it has stopped. Phones that can vibrate give a short buzz too.
+- **Tap the big button while Aasra is speaking** to answer straight away.
+- **The words are on screen as well**, large, for people with some sight: what Aasra said, and what it heard.
+- **Screen readers:** while Aasra's voice works, the screen reader is not given the same lines, so the two don't talk over each other. If no voice comes out, the screen reader announces each line instead.
+- **The passbook photo needs eyes.** Aasra says that someone the family trusts can take it, or that they can say *"no passbook"*.
+
+**What they can say at any time**
+
+| Say | What Aasra does |
+| --- | --- |
+| *"help"*, *"मदद"*, *"உதவி"* | says what can be said at this point |
+| *"say that again"* | repeats the question |
+| *"read it back"*, *"पढ़कर सुनाइए"* | reads the form so far, in three parts (the death, the home, the person claiming), with long numbers in small groups. Then it asks the open question again |
+| *"how many questions are left"*, *"कितने सवाल"* | says about how many questions are left until the check, or until the form is ready |
+| *"speak slowly"*, *"धीरे बोलिए"* / *"speak faster"* | changes the pace of the voice, in five steps, kept on this phone |
+| *"what do I say at the bank"*, *"बैंक में क्या बोलूँ"* | reads the one-minute bank brief aloud, once the form is ready |
+| *"save the form"*, *"सेव कीजिए"* | saves the filled PDF to the phone, for someone they trust to print |
+
+The main ones are also buttons next to the big one: **Hear again**, **Read it back** and **Help**, and once the form is ready, the bank brief and **Save the form**. Things that sound alike are kept apart: *"how many more days"* asks when the money comes, so it is answered as that question, and in Hindi *"तेज़ बोलिए"* is not taken as "faster", because it can just as well mean "louder".
+
+**At the bank,** the brief's counter line gains one sentence: *"I cannot see well. Before I sign, could you please read the form to me?"*
+
+**In the chat** too, *"read it back"* and *"how many questions are left"* work.
+
 ## Ready for real families
 
 **On a weak network**
@@ -228,6 +269,7 @@ People don't answer forms the way forms expect. Each of these is pinned by a tes
 - **Captions and typing:** every line Aasra says is also written as a caption, and the typing box is always on screen.
 - **Larger text** and **Read as a list**.
 - **Screen readers and keyboards:** live regions announce new lines, and keyboard focus is visible.
+- **Voice only** for people who cannot see the screen. See [Voice only](#voice-only-for-people-who-cannot-see-the-screen).
 - **Reduced motion and forced colours** are respected.
 
 **Safe to host**
@@ -348,7 +390,7 @@ The live demo is a static export of the same code, built with `PAGES=1 NEXT_PUBL
 
 ## Tests
 
-**428 tests in 15 files** (`npm test`), plus a clean `npm run typecheck`. They cover:
+**485 tests in 16 files** (`npm test`), plus a clean `npm run typecheck`. They cover:
 
 - **The four example families**, end to end: Sunita, Lakshmi, Rekha and Anand.
 - **The three chat stories:** Geeta checks and joins, Selvi's cover lapsed, and Arjun joins with no passbook.
@@ -359,6 +401,7 @@ The live demo is a static export of the same code, built with `PAGES=1 NEXT_PUBL
   - late filing.
 - **Openings in people's own words,** in all three languages and in Hinglish.
 - **Corrections, skips, retries, greetings and off-script questions.**
+- **Voice commands:** help, read it back, how many are left, pace, the bank brief and save, in all three languages. Lines that only sound like a command, such as *"how many more days"*, are not taken as one. Every command that Aasra tells people to say is checked to work.
 - **Parsing:** digits, dates, times, names and places.
 - **Care and distress,** at every step.
 - **The papers:** the bank brief, the papers list, the joining form and the renewal reminder.
@@ -370,7 +413,8 @@ The live demo is a static export of the same code, built with `PAGES=1 NEXT_PUBL
 - **Aasra's check is not the bank's decision.** The bank and the insurer decide every claim.
 - **Real keys:** the speech and vision services (Wispr Flow and Sarvam) have not yet been run here with real keys. The live demo uses the browser's own speech.
 - **Passbook photos:** reading them has not been tested on worn, faded or handwritten passbooks.
-- **Native review:** the Tamil copy, and the Hindi and Tamil of the newest lines (offline, resume, photo without signal), still need a native speaker.
+- **Native review:** the Tamil copy, and the Hindi and Tamil of the newest lines (offline, resume, photo without signal, and all of voice only), still need a native speaker.
+- **Voice only has not been tried by someone who is blind or has low vision.** It has been checked in a browser at phone and desktop sizes, not yet on real phones with TalkBack or VoiceOver, and the tones and vibration have not been checked on a phone.
 - **The field test was two people,** not a pilot.
 - **Death claims only.** PMSBY disability claims are not covered yet.
 - **Not settled from the published terms:** whether PMSBY pays for a poisoning. Aasra asks rather than guesses. The accident cover that comes with a PMJDY RuPay card is not checked.

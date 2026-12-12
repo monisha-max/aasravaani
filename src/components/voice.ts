@@ -211,6 +211,78 @@ export function unlockAudio() {
   audioEl.src = SILENT_WAV;
   audioEl.play().catch(() => {});
   if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+  tones();
+}
+
+// ------------------------------------------------------------------------------------ pace and tones
+
+/** How fast Aasra speaks, as a multiple of her usual pace. "Speak slowly" steps down, "faster" up. */
+const PACES = [0.7, 0.85, 1, 1.15, 1.3];
+const PACE_KEY = "aasra:pace";
+let pace = 1;
+try {
+  const saved = typeof window !== "undefined" ? Number(window.localStorage.getItem(PACE_KEY)) : NaN;
+  if (PACES.includes(saved)) pace = saved;
+} catch {
+  // Storage blocked: the usual pace.
+}
+
+export function speechPace(): number {
+  return pace;
+}
+
+/** One step slower or faster, kept for next time on this phone. False if already at the end of the range. */
+export function changePace(dir: "slower" | "faster"): boolean {
+  const i = PACES.indexOf(pace) + (dir === "slower" ? -1 : 1);
+  if (i < 0 || i >= PACES.length) return false;
+  pace = PACES[i];
+  try {
+    window.localStorage.setItem(PACE_KEY, String(pace));
+  } catch {
+    // Not kept, but this conversation still uses it.
+  }
+  return true;
+}
+
+let toneCtx: AudioContext | null = null;
+
+/** Created on the first tap (browsers keep audio locked until then), and woken if the phone suspended it. */
+function tones(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AC) return null;
+  try {
+    toneCtx ??= new AC();
+  } catch {
+    return null;
+  }
+  if (toneCtx.state === "suspended") toneCtx.resume().catch(() => {});
+  return toneCtx;
+}
+
+/**
+ * A short tone, so someone who cannot see the screen knows when to speak: rising as the microphone
+ * opens, falling as it closes. Phones that can vibrate do that too. Resolves once the tone has finished,
+ * so it is not recorded as part of the answer.
+ */
+export function earcon(kind: "listen" | "done"): Promise<void> {
+  if (typeof navigator !== "undefined") navigator.vibrate?.(kind === "listen" ? 40 : 20);
+  const ac = tones();
+  if (!ac) return Promise.resolve();
+  const [from, to] = kind === "listen" ? [660, 990] : [880, 520];
+  const t0 = ac.currentTime + 0.01;
+  const osc = ac.createOscillator();
+  const gain = ac.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(from, t0);
+  osc.frequency.exponentialRampToValueAtTime(to, t0 + 0.14);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(0.2, t0 + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+  osc.connect(gain).connect(ac.destination);
+  osc.start(t0);
+  osc.stop(t0 + 0.2);
+  return new Promise((resolve) => setTimeout(resolve, 240));
 }
 
 const ttsCache = new Map<string, Promise<string>>(); // lang|text -> object URL, this session only
@@ -256,6 +328,9 @@ function playUrl(url: string, signal: AbortSignal): Promise<void> {
     };
     signal.addEventListener("abort", onAbort);
     el.src = url;
+    // Set after src: a new source resets the rate to the default one.
+    el.defaultPlaybackRate = pace;
+    el.playbackRate = pace;
     el.play().catch((e) => {
       cleanup();
       reject(e);
@@ -336,7 +411,7 @@ function speakOne(part: string, lang: Lang, voice: SpeechSynthesisVoice | null, 
     const u = new SpeechSynthesisUtterance(part);
     if (voice) u.voice = voice;
     u.lang = voice?.lang ?? LANG_TAG[lang];
-    u.rate = 0.92;
+    u.rate = 0.92 * pace;
     live.add(u);
     let started = false;
     let settled = false;

@@ -28,6 +28,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "File a claim", short_name: "Claim", url: withBase("/") },
+      { name: "Voice only, for someone who cannot see the screen well", short_name: "Voice only", url: withBase("/?voice=1") },
       { name: "Check cover or join", short_name: "Chat", url: withBase("/chat/") },
     ],
   };

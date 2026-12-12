@@ -244,6 +244,40 @@ export const UI = {
   engineBrowser: { hi: "ब्राउज़र", en: "browser", ta: "உலாவி" },
   engineTyped: { hi: "सिर्फ़ लिखकर", en: "typing only", ta: "எழுத்து மட்டும்" },
   engineDemo: { hi: "उदाहरण (कोई माइक नहीं)", en: "example (no microphone)", ta: "உதாரணம் (மைக் இல்லை)" },
+
+  // ---- Voice only: for someone who cannot see the screen well ----
+  voOffer: { hi: "स्क्रीन ठीक से नहीं दिखती? सिर्फ़ आवाज़ से चलाइए", en: "Can't see the screen well? Use voice only", ta: "திரை சரியாகத் தெரியவில்லையா? குரல் மட்டும் பயன்படுத்துங்கள்" },
+  voOfferSub: {
+    hi: "एक बड़ा बटन। हर बात बोलकर बताई जाती है। बीप के बाद जवाब दीजिए।",
+    en: "One big button. Everything is spoken. Answer after the beep.",
+    ta: "ஒரு பெரிய பொத்தான். எல்லாம் பேசிச் சொல்லப்படும். பீப் ஒலிக்குப் பிறகு பதில் சொல்லுங்கள்.",
+  },
+  voStart: { hi: "आसरा से बात करने के लिए स्क्रीन पर कहीं भी छूइए", en: "Touch anywhere on the screen to talk to Aasra", ta: "ஆஸ்ராவுடன் பேச, திரையில் எங்கு வேண்டுமானாலும் தொடுங்கள்" },
+  voScreen: { hi: "सामान्य स्क्रीन पर जाइए", en: "Use the normal screen", ta: "சாதாரணத் திரைக்குச் செல்லுங்கள்" },
+  voSwitch: { hi: "सिर्फ़ आवाज़", en: "Voice only", ta: "குரல் மட்டும்" },
+  voIntro: {
+    hi: "बीप की आवाज़ के बाद बोलिए। बीच में कभी भी मदद कह सकते हैं।",
+    en: "Speak after the beep. You can say help at any time.",
+    ta: "பீப் ஒலிக்குப் பிறகு பேசுங்கள். எப்போது வேண்டுமானாலும் உதவி என்று சொல்லலாம்.",
+  },
+  voPassbook: {
+    hi: "पासबुक की फ़ोटो के लिए किसी भरोसेमंद व्यक्ति की मदद ले सकते हैं। फ़ोटो वाला बटन बड़े बटन के ठीक ऊपर है। पासबुक न हो, तो बोलिए: पासबुक नहीं है।",
+    en: "Someone you trust can help take the passbook photo. The photo button is just above the big button. If there is no passbook, say: no passbook.",
+    ta: "பாஸ்புக் புகைப்படம் எடுக்க நம்பிக்கையான ஒருவரின் உதவியைப் பெறலாம். புகைப்படப் பொத்தான் பெரிய பொத்தானுக்குச் சற்று மேலே உள்ளது. பாஸ்புக் இல்லையென்றால், பாஸ்புக் இல்லை என்று சொல்லுங்கள்.",
+  },
+  voDone: {
+    hi: "अब बड़ा बटन दबाकर कह सकते हैं: बैंक में क्या बोलूँ, पढ़कर सुनाइए, या फ़ॉर्म सेव कीजिए। यही बटन बड़े बटन के ऊपर भी हैं।",
+    en: "Now press the big button and say: what do I say at the bank, read it back, or save the form. The same buttons are just above the big button.",
+    ta: "இப்போது பெரிய பொத்தானை அழுத்திச் சொல்லலாம்: வங்கியில் என்ன சொல்ல வேண்டும், படித்துக் காட்டுங்கள், அல்லது படிவத்தைச் சேமியுங்கள். இதே பொத்தான்கள் பெரிய பொத்தானுக்கு மேலேயும் உள்ளன.",
+  },
+  voConsentGo: { hi: "शुरू करने के लिए नीचे वाला बड़ा बटन दबाइए।", en: "To start, press the big button at the bottom.", ta: "தொடங்க, கீழே உள்ள பெரிய பொத்தானை அழுத்துங்கள்." },
+  voTapToTalk: { hi: "बोलने के लिए बड़ा बटन दबाइए।", en: "Press the big button to speak.", ta: "பேச, பெரிய பொத்தானை அழுத்துங்கள்." },
+  voTalkIdle: { hi: "बोलने के लिए दबाइए", en: "Press to speak", ta: "பேச அழுத்துங்கள்" },
+  voHeard: { hi: "आपने कहा", en: "You said", ta: "நீங்கள் சொன்னது" },
+  voSayReadBack: { hi: "पढ़कर सुनाइए", en: "Read it back", ta: "படித்துக் காட்டுங்கள்" },
+  voSayHelp: { hi: "मदद", en: "Help", ta: "உதவி" },
+  voSayBrief: { hi: "बैंक में क्या बोलूँ?", en: "What do I say at the bank?", ta: "வங்கியில் என்ன சொல்ல வேண்டும்?" },
+  voSaySave: { hi: "फ़ॉर्म सेव कीजिए", en: "Save the form", ta: "படிவத்தைச் சேமியுங்கள்" },
 } satisfies Record<string, T | Record<Lang, string[]>>;
 
 /** "From hello to the form: 9 answers, all spoken · 3 min 40 s", under a finished live conversation. */

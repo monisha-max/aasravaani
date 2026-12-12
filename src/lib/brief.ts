@@ -94,8 +94,12 @@ export function footnoteToShow(state: Pick<DialogueState, "forms" | "claim">, a:
   return route.id === "hospital_record" ? { scheme, box: HOSPITAL_RECORD_FOOTNOTE[scheme] } : null;
 }
 
-/** Returns null when no form is being filed (the family said no, or the rules exclude every scheme). */
-export function buildBrief(state: DialogueState, a: Assessment): Brief | null {
+/**
+ * Returns null when no form is being filed (the family said no, or the rules exclude every scheme).
+ * `readToMe`: the family is using Aasra without the screen, so the counter lines ask the bank to read the
+ * form aloud before it is signed.
+ */
+export function buildBrief(state: DialogueState, a: Assessment, opts: { readToMe?: boolean } = {}): Brief | null {
   const forms = state.forms;
   if (!forms.length) return null;
   const L = state.lang;
@@ -210,6 +214,10 @@ export function buildBrief(state: DialogueState, a: Assessment): Brief | null {
     const line = t("counter_missing", { docs: joinList(missingDocs, L) });
     counter.push(line);
     counterSpoken.push(line);
+  }
+  if (opts.readToMe) {
+    counter.push(t("counter_read_to_me"));
+    counterSpoken.push(t("counter_read_to_me"));
   }
   counter.push(t("counter_ack"));
   counterSpoken.push(t("counter_ack"));

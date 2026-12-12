@@ -15,7 +15,9 @@ import { downloadPacket, localToday, shrinkImage, sleep } from "./media";
 import {
   canRecogniseInBrowser,
   canRecord,
+  changePace,
   clearVoiceCache,
+  earcon,
   MicError,
   recogniseInBrowser,
   speakFromServer,
@@ -78,6 +80,8 @@ const DONT_KNOW: Record<Lang, string> = { hi: "पता नहीं", en: "I d
 
 /** A live conversation, kept in this tab so a reload (or the phone dropping the page) does not lose it. See resume.ts. */
 const RESUME_KEY = "aasra:claim";
+/** Voice only was chosen on this phone, so it opens that way next time. Nothing about the claim is kept here. */
+const VOICE_ONLY_KEY = "aasra:voice-only";
 interface Snapshot {
   lang: Lang;
   res: TurnResult;
@@ -134,9 +138,15 @@ export default function App() {
   const [briefPlaying, setBriefPlaying] = useState<BriefSectionId | "starting" | null>(null);
   /** The form's footnote line is marked once the claim reaches the papers on the hospital-record route. */
   const [footnoteOn, setFootnoteOn] = useState(false);
+  /** Voice only: one big button, every line spoken, the form kept off the screen. */
+  const [voiceOnly, setVoiceOnlyState] = useState(false);
+  /** No voice came out on this phone, so Aasra's lines are announced to a screen reader instead. */
+  const [silent, setSilent] = useState(false);
 
   const R = useRef({
     epoch: 0,
+    /** The latest after() call. An earlier one, whose voice was cut off by a tap, stops where it wakes. */
+    afterSeq: 0,
     nextId: 1,
     res: null as TurnResult | null,
     config: NO_CONFIG,
@@ -150,6 +160,9 @@ export default function App() {
     sttBroken: false,
     listening: false,
     toldNoVoice: false,
+    voiceOnly: false,
+    /** Voice only: where the passbook photo button is has been said, once per conversation. */
+    passbookHinted: false,
     speakAbort: null as AbortController | null,
     stopListen: null as null | (() => void),
     cancelListen: null as null | (() => void),
@@ -158,12 +171,14 @@ export default function App() {
   });
 
   const logRef = useRef<HTMLDivElement>(null);
+  const voNowRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<HTMLDivElement>(null);
   const micRef = useRef<HTMLButtonElement>(null);
   const typedRef = useRef<HTMLInputElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const voStartRef = useRef<HTMLButtonElement>(null);
 
   // --------------------------------------------------------------------------- state + ref setters
 
@@ -197,6 +212,20 @@ export default function App() {
     setFastState(v);
     if (v) cancelSpeech();
   };
+  const setVoiceOnly = (v: boolean) => {
+    R.current.voiceOnly = v;
+    setVoiceOnlyState(v);
+    if (v) {
+      setShowForm(false);
+      setHandsFree(true);
+    }
+    try {
+      if (v) window.localStorage.setItem(VOICE_ONLY_KEY, "1");
+      else window.localStorage.removeItem(VOICE_ONLY_KEY);
+    } catch {
+      // Storage blocked: voice only lasts for this visit.
+    }
+  };
 
   // ----------------------------------------------------------------------------------- effects
 
@@ -218,6 +247,20 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+
+  // Voice only, if it was chosen on this phone before, or the link (or home-screen shortcut) asks for it.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("voice");
+    let saved = false;
+    try {
+      saved = window.localStorage.getItem(VOICE_ONLY_KEY) === "1";
+    } catch {
+      // Storage blocked.
+    }
+    if (q === "1" || (saved && q !== "0")) setVoiceOnly(true);
+    else if (q === "0" && saved) setVoiceOnly(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
+  }, []);
 
   // Back from the camera, or a reload: pick the conversation up where it was. Voice waits for a tap,
   // since a browser only plays sound after the person has touched the page.
@@ -269,12 +312,39 @@ export default function App() {
     return () => ro.disconnect();
   }, [msgs, interim, notice, phase, res]);
 
+  // Voice only: the newest line, from its first word. A line taller than the space starts at the top, so a
+  // reader with some sight scrolls down through it rather than up to find its start.
+  useEffect(() => {
+    const box = voNowRef.current;
+    if (!box) return;
+    const show = () => {
+      const el = box.querySelector<HTMLElement>("p.latest");
+      if (!el) return;
+      const top = box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top;
+      // Its last word at the bottom, with what came before above it; or, too tall for that, its first word at the top.
+      box.scrollTop = el.offsetHeight > box.clientHeight ? top : top + el.offsetHeight - box.clientHeight;
+    };
+    show();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(show);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, [msgs, phase, notice, voiceOnly, briefPlaying]);
+
   useEffect(() => {
     const d = dialogRef.current;
     if (!d) return;
     if (consentOpen && !d.open) d.showModal();
     if (!consentOpen && d.open) d.close();
   }, [consentOpen]);
+
+  // Voice only: a warning ("I didn't hear anything", "the microphone is blocked") is read out, since it
+  // cannot be seen. The big button is how to try again, unless there is no microphone to try with.
+  useEffect(() => {
+    if (!voiceOnly || mode?.kind !== "live" || notice?.tone !== "warn") return;
+    void sayAside(engineOf() === "typed" ? [notice.text] : [notice.text, ui(lang, "voTapToTalk")], lang);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a new notice appears
+  }, [notice]);
 
   useEffect(() => {
     const C = R.current;
@@ -311,6 +381,14 @@ export default function App() {
       setPinned(null);
       setFootnoteOn(false);
       setPage({ PMSBY: 0, PMJJBY: 0 });
+    }
+    for (const e of r.events) {
+      // Before this turn is spoken, so "okay, I will speak more slowly" is already slower.
+      if (e.type === "pace") changePace(e.pace);
+    }
+    if (r.events.some((e) => e.type === "save")) {
+      const today = R.current.today;
+      for (const s of r.state.forms) downloadPacket(s, r.state, today).catch(() => setNotice({ text: ui(L, "pdfFailed"), tone: "warn" }));
     }
     // The verdict card shows the toll-free line already; a separate one is for answers given before it.
     const carded = r.events.some((e) => e.type === "verdict" || e.type === "done");
@@ -353,6 +431,34 @@ export default function App() {
     setBriefPlaying(null);
   };
 
+  /**
+   * No voice came out. Say so once, so nobody waits for a sound that will not come; the captions (and,
+   * in voice only, the screen reader) carry the conversation from here.
+   */
+  const noVoice = (L: Lang, how: "no-voice" | "failed") => {
+    const C = R.current;
+    if (C.toldNoVoice) return;
+    C.toldNoVoice = true;
+    setSilent(true);
+    setNotice({ text: ui(L, how === "no-voice" ? "noVoiceLang" : "noVoice"), tone: "info" });
+  };
+
+  /** Aasra's voice: the server's if there is one, else the browser's. False if no voice came out. */
+  const voice = async (parts: string[], L: Lang, ac: AbortController, my: number): Promise<boolean> => {
+    const C = R.current;
+    try {
+      if (!C.config.tts) throw new Error("no server voice");
+      await speakFromServer(parts, L, ac.signal);
+      return true;
+    } catch {
+      if (ac.signal.aborted || my !== C.epoch) return true;
+      const how = await speakInBrowser(parts.join(" "), L, ac.signal);
+      if (how === "spoke" || my !== C.epoch) return true;
+      noVoice(L, how);
+      return false;
+    }
+  };
+
   const speak = async (r: TurnResult, my: number) => {
     const C = R.current;
     const parts = r.say.map((u) => u.speech).filter((p) => p.trim());
@@ -366,20 +472,24 @@ export default function App() {
     C.speakAbort = ac;
     setPhase("speaking");
     try {
-      if (!C.config.tts) throw new Error("no server voice");
-      await speakFromServer(parts, r.state.lang, ac.signal);
-    } catch {
-      if (ac.signal.aborted || my !== C.epoch) return;
-      const how = await speakInBrowser(parts.join(" "), r.state.lang, ac.signal);
-      if (how !== "spoke" && my === C.epoch) {
-        // No voice came out. Say so once, so nobody waits for a sound that will not come; the captions
-        // carry the turn. In an example, hold the caption on screen for as long as it would have taken.
-        if (!C.toldNoVoice) {
-          C.toldNoVoice = true;
-          setNotice({ text: ui(r.state.lang, how === "no-voice" ? "noVoiceLang" : "noVoice"), tone: "info" });
-        }
-        if (demo) await sleep(readMs(parts), ac.signal);
-      }
+      // In an example, hold a caption that could not be spoken on screen for as long as it would have taken.
+      if (!(await voice(parts, r.state.lang, ac, my)) && demo) await sleep(readMs(parts), ac.signal);
+    } finally {
+      if (C.speakAbort === ac) C.speakAbort = null;
+    }
+  };
+
+  /** Lines that are not a turn of the conversation: the consent, a voice-only hint, a notice read out. */
+  const sayAside = async (lines: string[], L: Lang) => {
+    const C = R.current;
+    const parts = lines.filter((l) => l.trim());
+    if (!parts.length || !C.voiceOn) return;
+    const my = C.epoch;
+    cancelSpeech();
+    const ac = new AbortController();
+    C.speakAbort = ac;
+    try {
+      await voice(parts, L, ac, my);
     } finally {
       if (C.speakAbort === ac) C.speakAbort = null;
     }
@@ -393,15 +503,17 @@ export default function App() {
     const C = R.current;
     const r = C.res;
     if (!r) return;
-    const b = buildBrief(r.state, currentAssessment(r.state, C.today));
+    const b = buildBrief(r.state, currentAssessment(r.state, C.today), { readToMe: C.voiceOnly });
     if (!b) return;
     unlockAudio();
     cancelSpeech();
     C.cancelListen?.();
     const my = C.epoch;
+    const seq = ++C.afterSeq; // the brief replaces whatever the last turn still had to do
     const ac = new AbortController();
     C.speakAbort = ac;
     setBriefPlaying("starting");
+    setPhase("speaking");
     const parts = briefSpeech(b);
     try {
       let served = false;
@@ -421,10 +533,7 @@ export default function App() {
           setBriefPlaying(b.sections[i].id);
           const how = await speakInBrowser(parts[i], b.lang, ac.signal);
           if (how !== "spoke") {
-            if (!C.toldNoVoice) {
-              C.toldNoVoice = true;
-              setNotice({ text: ui(b.lang, how === "no-voice" ? "noVoiceLang" : "noVoice"), tone: "info" });
-            }
+            noVoice(b.lang, how);
             break;
           }
         }
@@ -432,6 +541,7 @@ export default function App() {
     } finally {
       if (C.speakAbort === ac) C.speakAbort = null;
       if (my === C.epoch && !ac.signal.aborted) setBriefPlaying(null);
+      if (my === C.epoch && seq === C.afterSeq && !C.listening) setPhase("ready");
     }
   };
 
@@ -449,17 +559,43 @@ export default function App() {
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".form-pane")?.focus());
   };
 
-  /** After Aasra's turn: speak it, then (hands-free) listen for the answer. */
-  const after = async (r: TurnResult, my: number) => {
-    await speak(r, my);
+  /**
+   * After Aasra's turn: speak it, and any voice-only hint that goes with it (`extra`, shown and spoken
+   * after the turn), then (hands-free) listen for the answer.
+   */
+  const after = async (r: TurnResult, my: number, extra: string[] = []) => {
     const C = R.current;
-    if (my !== C.epoch || C.listening || C.mode?.kind !== "live") return;
+    const seq = ++C.afterSeq;
+    await speak(r, my);
+    if (my !== C.epoch || seq !== C.afterSeq || C.listening || C.mode?.kind !== "live") return;
+    if (extra.length) {
+      push(extra.map((text) => ({ who: "aasra", kind: "text", text, lang: r.state.lang }) as const));
+      setPhase("speaking");
+      await sayAside(extra, r.state.lang);
+      if (my !== C.epoch || seq !== C.afterSeq || C.listening) return;
+    }
     setPhase("ready");
     const wantsAnswer = r.expect === "speech" || r.expect === "yesno" || r.expect === "digits";
     if (!C.handsFree || !wantsAnswer || engineOf() === "typed") return;
     // A breath between her voice and the mic, so the tail of the speaker is not recorded as an answer.
     await sleep(350);
-    if (my === C.epoch && !C.listening && C.res === r) void listen();
+    if (my === C.epoch && seq === C.afterSeq && !C.listening && C.res === r) void listen();
+  };
+
+  /**
+   * Voice only: what someone who cannot see the screen needs told after this turn, once. Where the photo
+   * button is, at the passbook; what can be said, once the form is ready.
+   */
+  const voiceOnlyHint = (r: TurnResult): string[] => {
+    const C = R.current;
+    if (!C.voiceOnly) return [];
+    const L = r.state.lang;
+    if (r.events.some((e) => e.type === "done") && r.state.forms.length) return [ui(L, "voDone")];
+    if (r.expect === "passbook" && !C.passbookHinted) {
+      C.passbookHinted = true;
+      return [ui(L, "voPassbook")];
+    }
+    return [];
   };
 
   /** `how` is required so a button tap can never be counted as a spoken answer in the tally. */
@@ -471,9 +607,11 @@ export default function App() {
     cancelSpeech();
     setNotice(null);
     push([{ who: "family", kind: "text", text: text.trim(), lang: r.state.lang }]);
-    const next = turn(r.state, text.trim(), { today: C.today, hints: hints ?? null });
+    const next = turn(r.state, text.trim(), { today: C.today, hints: hints ?? null, voice: true });
     apply(next);
-    void after(next, C.epoch);
+    // "What do I say at the bank?": the brief is the answer, read section by section.
+    if (next.events.some((e) => e.type === "brief")) void listenBrief();
+    else void after(next, C.epoch, voiceOnlyHint(next));
   };
 
   const listen = async () => {
@@ -498,6 +636,12 @@ export default function App() {
     setInterim("");
     setPhase("listening");
     try {
+      // Voice only: a rising tone says "speak now", a falling one "heard you". Played before the
+      // microphone opens, so the tone is not taken as the start of the answer.
+      if (C.voiceOnly) {
+        await earcon("listen");
+        if (my !== C.epoch) return;
+      }
       let text = "";
       let hints: Partial<ClaimData> | null = null;
       if (engine === "server") {
@@ -506,6 +650,7 @@ export default function App() {
         C.cancelListen = rec.cancel;
         const audio = await rec.done;
         if (my !== C.epoch) return;
+        if (C.voiceOnly) void earcon("done");
         setPhase("thinking");
         const fd = new FormData();
         fd.append("audio", audio, "answer");
@@ -531,6 +676,7 @@ export default function App() {
         C.stopListen = h.stop;
         C.cancelListen = h.cancel;
         text = await h.done;
+        if (my === C.epoch && C.voiceOnly) void earcon("done");
       }
       if (my !== C.epoch) return;
       C.listening = false;
@@ -578,7 +724,7 @@ export default function App() {
     push([{ who: "family", kind: "passbook", pb, lang: r.state.lang }]);
     const next = withPassbook(r.state, pb, { today: C.today });
     apply(next);
-    void after(next, C.epoch);
+    void after(next, C.epoch, voiceOnlyHint(next));
   };
 
   const onPhoto = async (file: File | undefined) => {
@@ -630,6 +776,8 @@ export default function App() {
     C.cancelListen?.();
     C.listening = false;
     C.toldNoVoice = false;
+    C.passbookHinted = false;
+    setSilent(false);
     C.tally = { spoken: 0, typed: 0, tapped: 0, startedAt: 0 };
     C.res = null;
     setRes(null);
@@ -655,10 +803,44 @@ export default function App() {
     setToday(localToday());
     setMode({ kind: "live" });
     setEngineNote("");
-    const r = start(R.current.lang);
+    const L = R.current.lang;
+    const r = start(L);
     apply(r);
-    micRef.current?.focus();
-    void after(r, my);
+    // After the talk view has rendered: the mic is not on the page until the conversation has begun.
+    requestAnimationFrame(() => micRef.current?.focus());
+    void after(r, my, R.current.voiceOnly ? [ui(L, "voIntro")] : []);
+  };
+
+  /** Voice only: the consent is read out too, since it cannot be read off the screen. */
+  const openConsent = () => {
+    setConsentOpen(true);
+    if (!R.current.voiceOnly) return;
+    unlockAudio();
+    const L = R.current.lang;
+    void sayAside([ui(L, "consentTitle"), ui(L, "consentKeep"), ui(L, "consentNoAadhaar"), ui(L, "notBankDecision"), ui(L, "voConsentGo")], L);
+  };
+
+  const closeConsent = () => {
+    if (R.current.voiceOnly) cancelSpeech();
+    setConsentOpen(false);
+  };
+
+  const enterVoiceOnly = () => {
+    unlockAudio();
+    setVoiceOnly(true);
+    const L = R.current.lang;
+    if (R.current.mode) {
+      requestAnimationFrame(() => micRef.current?.focus());
+      return;
+    }
+    requestAnimationFrame(() => voStartRef.current?.focus());
+    void sayAside([ui(L, "voStart")], L);
+  };
+
+  const leaveVoiceOnly = () => {
+    cancelSpeech();
+    setVoiceOnly(false);
+    requestAnimationFrame(() => (R.current.mode ? micRef.current : headingRef.current)?.focus());
   };
 
   const startDemo = async (p: Persona) => {
@@ -779,7 +961,7 @@ export default function App() {
     setPage((p) => (p[scheme] === focusPage ? p : { ...p, [scheme]: focusPage }));
   }, [focusPage, scheme, res]);
 
-  const brief = useMemo(() => (st && assessment && st.step === "done" ? buildBrief(st, assessment) : null), [st, assessment]);
+  const brief = useMemo(() => (st && assessment && st.step === "done" ? buildBrief(st, assessment, { readToMe: voiceOnly }) : null), [st, assessment, voiceOnly]);
 
   const possible = assessment ? assessment.decisions.filter((d) => d.verdict === "eligible" || d.verdict === "check_with_bank" || d.verdict === "need_info").reduce((s, d) => s + d.amount, 0) : 0;
   const stamp: Stamp | null =
@@ -802,6 +984,23 @@ export default function App() {
 
   const micLabel =
     phase === "listening" ? ui(lang, "micListening") : phase === "thinking" ? ui(lang, "micThinking") : phase === "speaking" ? ui(lang, "micSpeaking") : phase === "reading" ? ui(lang, "readingPassbook") : ui(lang, "micIdle");
+
+  // Voice only shows Aasra's lines since the family last spoke, and what they said.
+  let lastFamily = -1;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].who === "family") {
+      lastFamily = i;
+      break;
+    }
+  }
+  const voLines = msgs.slice(lastFamily + 1).filter((m) => m.who === "aasra" && (m.kind === "text" || m.kind === "helpline"));
+  const lastSaid = lastFamily >= 0 ? msgs[lastFamily] : null;
+  const heard = interim || (lastSaid?.kind === "text" ? lastSaid.text : "");
+  const formReady = st?.step === "done" && st.forms.length > 0;
+  const voMode = voiceOnly && isLive;
+  // "What do I say at the bank?" has no reply of its own: the brief is the reply, shown as it is read.
+  const voBrief = voMode && brief && res?.events.some((e) => e.type === "brief") ? brief : null;
+  const voBriefAt = voBrief ? voBrief.sections.findIndex((x) => x.id === briefPlaying) : -1;
 
   // ------------------------------------------------------------------------------------- render
 
@@ -864,7 +1063,7 @@ export default function App() {
   const pages = highlight && !pagesFor(scheme).includes(highlight.page) ? [...pagesFor(scheme), highlight.page] : pagesFor(scheme);
 
   return (
-    <div className={`app${mode ? " in-talk" : " at-landing"}${showForm ? " show-form" : ""}`}>
+    <div className={`app${mode ? " in-talk" : " at-landing"}${showForm ? " show-form" : ""}${voiceOnly && mode?.kind !== "demo" ? " vo-mode" : ""}`}>
       <header className="top">
         <div className="brand">
           <span className="wordmark" lang="hi" aria-label="AasraVaani">
@@ -917,8 +1116,33 @@ export default function App() {
 
       <main id="main" className="work">
         <section className="talk" aria-label={mode ? UI.aasra[lang] : undefined}>
-          {!mode ? (
+          {!mode && voiceOnly ? (
+            <div className="vo-landing">
+              <h1 ref={headingRef} tabIndex={-1} className="sr-only">
+                {UI.heroTitle[lang]}
+              </h1>
+              {notice && (
+                <p className="notice info" role="status">
+                  {notice.text}
+                </p>
+              )}
+              <button ref={voStartRef} type="button" className="vo-start" onClick={openConsent}>
+                <MicIcon />
+                <span>{ui(lang, "voStart")}</span>
+              </button>
+              <button type="button" className="vo-leave" onClick={leaveVoiceOnly}>
+                {ui(lang, "voScreen")}
+              </button>
+            </div>
+          ) : !mode ? (
             <div className="hero">
+              <button type="button" className="vo-offer" onClick={enterVoiceOnly}>
+                <EarIcon />
+                <span>
+                  <strong>{ui(lang, "voOffer")}</strong>
+                  <span>{ui(lang, "voOfferSub")}</span>
+                </span>
+              </button>
               {/* eslint-disable-next-line @next/next/no-img-element -- decorative crop of the government form, mobile only */}
               <img className="hero-paper" src={withBase("/forms/pmsby-1.png")} alt="" aria-hidden="true" />
               <h1 ref={headingRef} tabIndex={-1}>
@@ -931,7 +1155,7 @@ export default function App() {
                 </p>
               )}
               <div className="start-row">
-                <button type="button" className="start" onClick={() => setConsentOpen(true)}>
+                <button type="button" className="start" onClick={openConsent}>
                   <MicIcon />
                   <span>{UI.startTalking[lang]}</span>
                 </button>
@@ -972,6 +1196,97 @@ export default function App() {
                   {UI.chatLinkGo[lang]} →
                 </span>
               </a>
+            </div>
+          ) : voMode ? (
+            <div className="vo">
+              {/* While her voice works, a screen reader would talk over it; it announces the lines only when no voice comes out. */}
+              <div className="vo-now" ref={voNowRef} aria-live={silent ? "polite" : "off"}>
+                {voLines.map((m, i) =>
+                  m.kind === "text" ? (
+                    <p key={m.id} lang={m.lang} className={i === voLines.length - 1 ? "latest" : undefined}>
+                      {m.text}
+                    </p>
+                  ) : m.kind === "helpline" ? (
+                    <HelplineCard key={m.id} line={m.line} state={m.state} lang={m.lang} />
+                  ) : null,
+                )}
+                {voBrief?.sections.map((x, i) => (
+                  <p key={`brief-${x.id}`} lang={voBrief.lang} className={i === (voBriefAt >= 0 ? voBriefAt : voBrief.sections.length - 1) ? "latest" : undefined}>
+                    {x.text}
+                  </p>
+                ))}
+                {phase === "reading" && <p className="latest">{UI.readingPassbook[lang]}</p>}
+              </div>
+              {heard && (
+                <p className="vo-heard" lang={lang}>
+                  <span>{ui(lang, "voHeard")}: </span>
+                  {heard}
+                </p>
+              )}
+              {notice && (
+                <p className={`notice ${notice.tone}`} role={notice.tone === "warn" ? "alert" : "status"}>
+                  {notice.text}
+                </p>
+              )}
+              <div className="vo-acts">
+                {expect === "passbook" && phase !== "reading" && (
+                  <>
+                    <label className="vo-btn">
+                      <input ref={fileRef} type="file" accept="image/*" capture="environment" onChange={(e) => void onPhoto(e.target.files?.[0])} />
+                      <CameraIcon />
+                      {UI.takePhoto[lang]}
+                    </label>
+                    <button type="button" className="vo-btn" onClick={() => answer(UI.noPassbook[lang], null, "tapped")}>
+                      {UI.noPassbook[lang]}
+                    </button>
+                  </>
+                )}
+                {expect === "yesno" && (
+                  <>
+                    <button type="button" className="vo-btn" onClick={() => answer(UI.yes[lang], null, "tapped")}>
+                      {UI.yes[lang]}
+                    </button>
+                    <button type="button" className="vo-btn" onClick={() => answer(UI.no[lang], null, "tapped")}>
+                      {UI.no[lang]}
+                    </button>
+                  </>
+                )}
+                {formReady &&
+                  (["voSayBrief", "voSayReadBack", "voSaySave"] as const).map((k) => (
+                    <button key={k} type="button" className="vo-btn" onClick={() => answer(ui(lang, k), null, "tapped")}>
+                      {ui(lang, k)}
+                    </button>
+                  ))}
+              </div>
+              <button
+                ref={micRef}
+                type="button"
+                className={`vo-talk is-${phase}`}
+                onClick={micPress}
+                aria-busy={phase === "thinking" || phase === "reading"}
+                style={{ ["--lvl" as string]: level.toFixed(3) }}
+              >
+                <span className="vo-talk-icon" aria-hidden="true">
+                  {phase === "speaking" ? <Bars /> : <MicIcon />}
+                </span>
+                <span>{phase === "ready" || phase === "over" ? ui(lang, "voTalkIdle") : micLabel}</span>
+              </button>
+              <div className="vo-more">
+                <button type="button" onClick={hearAgain}>
+                  {UI.hearAgain[lang]}
+                </button>
+                {!formReady && (
+                  <button type="button" onClick={() => answer(ui(lang, "voSayReadBack"), null, "tapped")}>
+                    {ui(lang, "voSayReadBack")}
+                  </button>
+                )}
+                <button type="button" onClick={() => answer(ui(lang, "voSayHelp"), null, "tapped")}>
+                  {ui(lang, "voSayHelp")}
+                </button>
+                <button type="button" onClick={leaveVoiceOnly}>
+                  {ui(lang, "voScreen")}
+                </button>
+              </div>
             </div>
           ) : (
             <>
@@ -1022,7 +1337,7 @@ export default function App() {
                         {UI.demoStop[lang]}
                       </button>
                       {phase === "over" && (
-                        <button type="button" className="btn btn-ink" onClick={() => setConsentOpen(true)}>
+                        <button type="button" className="btn btn-ink" onClick={openConsent}>
                           <MicIcon small />
                           {UI.startTalking[lang]}
                         </button>
@@ -1128,6 +1443,12 @@ export default function App() {
                       <span>{UI.handsFree[lang]}</span>
                     </label>
                   )}
+                  {isLive && (
+                    <button type="button" className="tool vo-switch" onClick={enterVoiceOnly}>
+                      <EarIcon small />
+                      {ui(lang, "voSwitch")}
+                    </button>
+                  )}
                   <span className="engine">
                     {UI.engine[lang]}: <span lang="en">{isDemo ? UI.engineDemo[lang] : engine}</span>
                   </span>
@@ -1187,10 +1508,16 @@ export default function App() {
 
       {/* Outside .work on purpose: the sticky form pane stays pinned until the end of .work, so anything
           inside it would scroll under the pane. */}
-      {!mode && <FieldTest />}
-      {!mode && <Behind stt={config.stt} />}
+      {!mode && !voiceOnly && <FieldTest />}
+      {!mode && !voiceOnly && <Behind stt={config.stt} />}
 
-      <dialog ref={dialogRef} className="consent" aria-labelledby="consent-h" onClose={() => setConsentOpen(false)} onCancel={() => setConsentOpen(false)}>
+      <dialog
+        ref={dialogRef}
+        className={`consent${voiceOnly ? " consent-vo" : ""}`}
+        aria-labelledby="consent-h"
+        onClose={() => setConsentOpen(false)}
+        onCancel={closeConsent}
+      >
         <h2 id="consent-h">{UI.consentTitle[lang]}</h2>
         <ul>
           <li>{UI.consentKeep[lang]}</li>
@@ -1202,7 +1529,7 @@ export default function App() {
             <MicIcon small />
             {UI.consentOk[lang]}
           </button>
-          <button type="button" className="btn" onClick={() => setConsentOpen(false)}>
+          <button type="button" className="btn" onClick={closeConsent}>
             {UI.consentCancel[lang]}
           </button>
         </div>
@@ -1255,6 +1582,23 @@ function MicIcon({ small }: { small?: boolean }) {
     <svg aria-hidden="true" viewBox="0 0 24 24" width={s} height={s} className="mic-icon">
       <rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor" />
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3.5M8.5 21.5h7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** An ear: voice only. */
+function EarIcon({ small }: { small?: boolean }) {
+  const s = small ? 18 : 28;
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width={s} height={s} className="ear-icon">
+      <path
+        d="M7 9a5 5 0 0 1 10 0c0 2.6-1.6 3.6-2.6 4.6-.9.9-1 1.7-1.2 2.9-.3 1.9-1.6 3.5-3.7 3.5A3 3 0 0 1 6.6 18M10 9.2a2 2 0 0 1 4 0c0 1-.6 1.5-1.2 2"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
