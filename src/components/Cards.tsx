@@ -8,6 +8,7 @@ import type { Brief, BriefSectionId } from "@/lib/brief";
 import { DOC_SPOKEN } from "@/lib/copy";
 import { formatIndian, type ISODate } from "@/lib/dates";
 import type { DialogueState } from "@/lib/dialogue";
+import { stateSpoken, TELE_MANAS, TELE_MANAS_LONG, TELE_MANAS_SOURCE, TOLLFREE, TOLLFREE_SOURCE, tollFreeFor } from "@/lib/helpline";
 import { buildChecklist, detectFailedDebits, detectPremiumDebits, rupees, type Assessment, type DocItem, type Verdict } from "@/lib/rules";
 import type { Lang, Passbook, Scheme } from "@/lib/types";
 import { ROUTE_UI, SCHEME_KIND, SCHEME_UI, STAMP_LINE, UI, VERDICT_UI, ui } from "@/lib/ui-copy";
@@ -94,7 +95,14 @@ function sentence(s: string, lang: Lang) {
   return lang === "en" ? s.charAt(0) + s.slice(1).toLowerCase() : s;
 }
 
-export function VerdictCard({ a, lang, forms }: { a: Assessment; lang: Lang; forms: Scheme[] }) {
+/** Which official document a reason cites, by its URL, so the link says what it opens. */
+function sourceLabel(url: string) {
+  if (/FAQ\.pdf$/i.test(url)) return "FAQ";
+  if (/ClaimForm\.pdf$/i.test(url)) return "Claim form";
+  return "Rules";
+}
+
+export function VerdictCard({ a, lang, forms, state }: { a: Assessment; lang: Lang; forms: Scheme[]; state?: string | null }) {
   const possible = a.decisions.filter((d) => !noAmount(d.verdict)).reduce((s, d) => s + d.amount, 0);
   const headTone = a.headline === "go_to_bank" ? "go" : a.headline === "do_not_travel" ? "stop" : "ask";
   return (
@@ -145,7 +153,7 @@ export function VerdictCard({ a, lang, forms }: { a: Assessment; lang: Lang; for
                       <>
                         {" "}
                         <a href={r.source} target="_blank" rel="noreferrer noopener">
-                          Rules
+                          {sourceLabel(r.source)}
                         </a>
                       </>
                     )}
@@ -159,7 +167,85 @@ export function VerdictCard({ a, lang, forms }: { a: Assessment; lang: Lang; for
         </div>
       </details>
       <p className="fine">{UI.notBankDecision[lang]}</p>
+      <TollFreeLine state={state} lang={lang} />
     </section>
+  );
+}
+
+/**
+ * A helpline Aasra has just said aloud, as numbers to tap. Tele-MANAS for someone who is not okay; the
+ * Jan Suraksha line (with its state picker) when an answer pointed there before any verdict card.
+ */
+export function HelplineCard({ line, state, lang }: { line: "tollfree" | "telemanas"; state?: string | null; lang: Lang }) {
+  if (line === "tollfree") {
+    return (
+      <div className="helpline">
+        <TollFreeLine state={state} lang={lang} />
+      </div>
+    );
+  }
+  return (
+    <div className="helpline care">
+      <div className="tollfree">
+        <span className="tf-label">{UI.teleManasTitle[lang]}</span>
+        <span className="tf-nums">
+          {[TELE_MANAS, TELE_MANAS_LONG].map((n) => (
+            <a key={n} className="tf-num" href={`tel:${n.replace(/\D/g, "")}`} lang="en">
+              {n}
+            </a>
+          ))}
+        </span>
+        <span className="tf-none">{UI.teleManasNote[lang]}</span>
+        <a className="tf-src" href={`https://${TELE_MANAS_SOURCE}`} target="_blank" rel="noreferrer noopener">
+          {UI.officialSite[lang]}
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Jan Suraksha toll-free line. Each state has its own number, so this shows the family's state
+ * when Aasra knows it and a state picker when it does not: the voice says "pick your state on the
+ * screen" in that case, and this is the screen it means.
+ */
+export function TollFreeLine({ state, lang }: { state?: string | null; lang: Lang }) {
+  const known = tollFreeFor(state);
+  const [picked, setPicked] = useState("");
+  const t = known ?? tollFreeFor(picked);
+  const options = [...TOLLFREE].sort((x, y) => stateSpoken(x.state, lang).localeCompare(stateSpoken(y.state, lang), lang));
+  return (
+    <div className="tollfree">
+      <span className="tf-label">{UI.tollFreeTitle[lang]}</span>
+      {state && !known ? (
+        <span className="tf-none">{UI.tollFreeNone[lang]}</span>
+      ) : !known ? (
+        <label className="tf-pick">
+          <span className="sr-only">{UI.pickState[lang]}</span>
+          <select value={picked} onChange={(e) => setPicked(e.target.value)}>
+            <option value="">{UI.pickState[lang]}</option>
+            {options.map((o) => (
+              <option key={o.state} value={o.state}>
+                {stateSpoken(o.state, lang)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {t && (
+        <span className="tf-nums" aria-live="polite">
+          {known && <span className="tf-state">{stateSpoken(t.state, lang)}</span>}
+          {t.numbers.map((n) => (
+            <a key={n} className="tf-num" href={`tel:${n.replace(/\D/g, "")}`} lang="en">
+              {n}
+            </a>
+          ))}
+        </span>
+      )}
+      <a className="tf-src" href={`https://${TOLLFREE_SOURCE}`} target="_blank" rel="noreferrer noopener">
+        {UI.officialList[lang]}
+      </a>
+    </div>
   );
 }
 
@@ -269,8 +355,9 @@ export function PapersCard({ state, a, lang, today, onDownload }: { state: Dialo
       })}
       {failed && <p role="alert" className="notice warn">{UI.pdfFailed[lang]}</p>}
       {done && <p className="fine">{UI.downloadNote[lang]}</p>}
-      <p className="fine">
-        {UI.helpline[lang]} · <span lang="en">{formatIndian(today)}</span>
+      <TollFreeLine state={state.claim.state} lang={lang} />
+      <p className="fine" lang="en">
+        {formatIndian(today)}
       </p>
     </section>
   );

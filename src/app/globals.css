@@ -219,6 +219,73 @@ a {
   color: var(--ink-2);
 }
 
+/* Jan Suraksha toll-free: one line per card, a tel: link the thumb can hit. */
+.tollfree {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35em 0.8em;
+  margin-top: 0.9em;
+  padding-top: 0.75em;
+  border-top: 1px dashed var(--rule-2);
+  font-size: 0.92rem;
+}
+.tf-label {
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.tf-nums {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2em 0.7em;
+}
+.tf-state {
+  color: var(--ink-2);
+}
+.tf-num {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  font-size: 1.08rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.tf-pick select {
+  min-height: 44px;
+  padding: 0 2em 0 0.7em;
+  border: 1.5px solid var(--rule-2);
+  border-radius: 8px;
+  background: var(--sheet);
+}
+.tf-none {
+  color: var(--ink-2);
+}
+.tf-src {
+  margin-left: auto;
+  font-size: 0.82rem;
+}
+
+/* A helpline said aloud, as its own small card. The care line sits apart from the claim's paperwork. */
+.helpline {
+  padding: 0.2em 1em 0.8em;
+  border: 1px solid var(--rule-2);
+  border-radius: 12px;
+  background: var(--sheet);
+}
+.helpline .tollfree {
+  border-top: 0;
+  margin-top: 0.4em;
+  padding-top: 0.4em;
+}
+.helpline.care {
+  border-left: 4px solid var(--ink-2);
+}
+.helpline.care .tf-none {
+  flex-basis: 100%;
+}
+
 /* ---------------------------------------------------------------------------------- frame */
 
 .app {

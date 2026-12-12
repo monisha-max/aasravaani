@@ -31,7 +31,7 @@ export interface Transcript {
   provider: "sarvam" | "wispr";
 }
 
-export async function sarvamTranscribe(audio: Blob, filename: string, lang: Lang, keyterms: string[]): Promise<Transcript> {
+export async function sarvamTranscribe(audio: Blob, filename: string, lang: Lang, keyterms: string[], timeoutMs = 20_000): Promise<Transcript> {
   const form = new FormData();
   form.append("file", audio, filename);
   form.append("model", process.env.SARVAM_STT_MODEL || "saaras:v4");
@@ -46,7 +46,7 @@ export async function sarvamTranscribe(audio: Blob, filename: string, lang: Lang
     method: "POST",
     headers: { "api-subscription-key": key("Speech recognition") },
     body: form,
-  }, 20_000);
+  }, timeoutMs);
   if (!res.ok) throw await upstreamFailure("sarvam-stt", res);
   const body = (await res.json()) as { transcript?: unknown; language_code?: unknown };
   return {
@@ -116,7 +116,7 @@ const HINT_SCHEMA = {
     deathDate: { type: ["string", "null"], description: "Date of death as YYYY-MM-DD, or null" },
     cause: {
       type: ["string", "null"],
-      enum: ["road_accident", "snakebite", "fall_from_tree", "drowning", "electrocution", "fire_burns", "fall", "animal_attack", "lightning", "other_accident", "illness", "unknown", null],
+      enum: ["road_accident", "snakebite", "fall_from_tree", "drowning", "electrocution", "fire_burns", "fall", "animal_attack", "lightning", "natural_calamity", "murder", "other_accident", "suicide", "illness", "unknown", null],
     },
     causeText: { type: ["string", "null"], description: "Short English description of the cause, e.g. 'Illness (heart attack)'" },
     accidentNature: { type: ["string", "null"], description: "Short English description of how the accident happened" },
@@ -133,7 +133,7 @@ type HintKey = keyof typeof HINT_SCHEMA.properties;
 const STRING_HINTS: HintKey[] = ["deceasedName", "claimantName", "minorNomineeName", "causeText", "accidentNature", "accidentPlace", "village", "district", "state", "payeeBank"];
 const CAUSES = new Set(HINT_SCHEMA.properties.cause.enum.filter((x): x is Exclude<typeof x, null> => x !== null));
 
-export async function sarvamSlotHints(utterance: string, question: string, today: string): Promise<Partial<ClaimData>> {
+export async function sarvamSlotHints(utterance: string, question: string, today: string, timeoutMs = 12_000): Promise<Partial<ClaimData>> {
   const res = await fetchWithTimeout("sarvam-chat", `${BASE}/v1/chat/completions`, {
     method: "POST",
     headers: { "api-subscription-key": key("Language model"), "Content-Type": "application/json" },
@@ -154,7 +154,7 @@ export async function sarvamSlotHints(utterance: string, question: string, today
         { role: "user", content: `Question asked: ${question}\nAnswer: ${utterance}` },
       ],
     }),
-  }, 12_000);
+  }, timeoutMs);
   if (!res.ok) throw await upstreamFailure("sarvam-chat", res);
   const body = (await res.json()) as { choices?: Array<{ message?: { content?: unknown } }> };
   const content = body.choices?.[0]?.message?.content;

@@ -147,17 +147,29 @@ const LETTER_NAMES: Record<string, string> = {
   "வி": "V", "டபிள்யூ": "W", "எக்ஸ்": "X", "ஒய்": "Y", "இசட்": "Z",
 };
 const LETTERS = new Map(Object.entries(LETTER_NAMES).map(([k, v]) => [norm(k), v]));
+const FOR_WORD = new Set(["for", "फॉर", "फ़ॉर", "फोर", "ஃபார்"].map(norm));
+const isLetter = (t: string) => /^[a-z]$/.test(t) || LETTERS.has(t);
 
 /**
  * Parses a spelled-out IFSC: four letters, a zero, then six letters or digits.
  * "एन वी जी बी ज़ीरो ज़ीरो ज़ीरो वन टू थ्री फ़ोर" -> "NVGB0001234". Returns null if it does not fit the format.
  */
 export function spokenIfsc(s: string): string | null {
-  const direct = s.toUpperCase().replace(/\s+/g, "").match(/[A-Z]{4}0[A-Z0-9]{6}/);
-  if (direct) return direct[0];
+  // Typed whole ("SBIN0001234", "SBIN 0001234"). Bounded, so the letters of other words never join in:
+  // "s for sugar b i n 0001234" squeezed together contains "RBIN0001234".
+  const direct = s.toUpperCase().match(/(?<![A-Z0-9])([A-Z]{4})\s?(0[A-Z0-9]{6})(?![A-Z0-9])/);
+  if (direct) return direct[1] + direct[2];
   let out = "";
   let repeat = 1;
-  for (const t of tokens(s)) {
+  const toks = tokens(s);
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    // "S for Sugar", "B as in Bombay": the letter counts, the word that spells it does not.
+    if (FOR_WORD.has(toks[i - 1] ?? "") && i >= 2 && isLetter(toks[i - 2])) continue;
+    if (toks[i - 1] === "as" && t === "in") continue;
+    if (toks[i - 2] === "as" && toks[i - 1] === "in" && i >= 3 && isLetter(toks[i - 3])) continue;
+    if (FOR_WORD.has(t) && isLetter(toks[i - 1] ?? "") && toks[i + 1] != null) continue;
+    if (t === "as" && toks[i + 1] === "in" && isLetter(toks[i - 1] ?? "")) continue;
     if (DOUBLE.has(t)) { repeat = 2; continue; }
     if (TRIPLE.has(t)) { repeat = 3; continue; }
     let piece: string | null = null;

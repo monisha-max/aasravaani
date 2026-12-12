@@ -130,8 +130,12 @@ describe("demo personas run end to end", () => {
     expect(v).toMatch(/436 रुपये के लिए यह कम था/);
     expect(v).toMatch(/20 रुपये तो कट सकते थे/);
     expect(v).toMatch(/बैंक से लिखकर पूछिए/);
-    expect(v).toMatch(/उपभोक्ता आयोग/);
-    expect(v).toMatch(/1800 180 1111/);
+    expect(v).toMatch(/लिखित जवाब संभालकर रखिए/);
+    // The passbook says Bihar, so the toll-free number is Bihar's from the official list, not Punjab's.
+    expect(v).toMatch(/जन सुरक्षा के टोल-फ़्री नंबर/);
+    expect(v).toMatch(/बिहार का नंबर है 1800 345 6195/);
+    expect(v).not.toMatch(/1800 180 1111/);
+    expect(v).not.toMatch(/उपभोक्ता आयोग/);
     expect(v).toMatch(/किसी और खाते/);
     expect(v).toMatch(/सवालों का एक पन्ना/);
     // Not "don't go": only the bank can say why its own auto-debit did not go through.

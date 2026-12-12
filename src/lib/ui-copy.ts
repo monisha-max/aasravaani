@@ -110,7 +110,13 @@ export const UI = {
   needIt: { hi: "लाना है", en: "To get", ta: "பெற வேண்டும்" },
   anyOne: { hi: "इनमें से कोई एक", en: "Any one of these", ta: "இவற்றில் ஏதேனும் ஒன்று" },
   optional: { hi: "ज़रूरी नहीं", en: "optional", ta: "கட்டாயம் இல்லை" },
-  helpline: { hi: "हेल्पलाइन (मुफ़्त): 1800-180-1111 / 1800-110-001", en: "Helpline (toll-free): 1800-180-1111 / 1800-110-001", ta: "உதவி எண் (இலவசம்): 1800-180-1111 / 1800-110-001" },
+  tollFreeTitle: { hi: "जन सुरक्षा टोल-फ़्री", en: "Jan Suraksha toll-free", ta: "ஜன் சுரக்ஷா இலவச எண்" },
+  pickState: { hi: "अपना राज्य चुनिए", en: "Choose your state", ta: "உங்கள் மாநிலத்தைத் தேர்ந்தெடுங்கள்" },
+  tollFreeNone: { hi: "इस राज्य का नंबर सूची में नहीं है। बैंक शाखा से पूछिए।", en: "No number for this state in the list. Ask at the bank branch.", ta: "இந்த மாநிலத்துக்கு பட்டியலில் எண் இல்லை. வங்கிக் கிளையில் கேளுங்கள்." },
+  officialList: { hi: "सरकारी सूची", en: "Official list", ta: "அதிகாரப்பூர்வ பட்டியல்" },
+  teleManasTitle: { hi: "टेली-मानस", en: "Tele-MANAS", ta: "டெலி-மனஸ்" },
+  teleManasNote: { hi: "मुफ़्त, दिन-रात, सरकार की मानसिक स्वास्थ्य हेल्पलाइन", en: "Free, day and night. The government's mental health helpline", ta: "இலவசம், இரவும் பகலும். அரசின் மனநல உதவி எண்" },
+  officialSite: { hi: "सरकारी साइट", en: "Official site", ta: "அதிகாரப்பூர்வ தளம்" },
 
   formLabel: { hi: "सरकारी दावा फ़ॉर्म", en: "Official claim form", ta: "அரசு கோரிக்கை படிவம்" },
   page: { hi: "पन्ना", en: "Page", ta: "பக்கம்" },
@@ -128,9 +134,9 @@ export const UI = {
 
   consentTitle: { hi: "शुरू करने से पहले", en: "Before we start", ta: "தொடங்கும் முன்" },
   consentKeep: {
-    hi: "आसरा कुछ सेव नहीं करती: न खाता, न डेटाबेस। आपकी आवाज़ और पासबुक की फ़ोटो सिर्फ़ पढ़ने के लिए एक बार आवाज़ सेवा को जाती है। ऊपर 'सब मिटाएँ' दबाते ही स्क्रीन साफ़ हो जाती है।",
-    en: "Aasra saves nothing: no account, no database. Your voice and the passbook photo go once to the speech service to be read. 'Erase everything' at the top clears the screen.",
-    ta: "ஆஸ்ரா எதையும் சேமிப்பதில்லை: கணக்கு இல்லை, தரவுத்தளம் இல்லை. உங்கள் குரலும் பாஸ்புக் புகைப்படமும் படிக்க மட்டும் ஒரு முறை பேச்சு சேவைக்குச் செல்லும். மேலே 'அனைத்தையும் அழி' அழுத்தினால் திரை சுத்தமாகும்.",
+    hi: "आसरा आपके जवाब अपने सर्वर पर कभी सेव नहीं करती। आपकी आवाज़ और पासबुक की फ़ोटो सिर्फ़ पढ़ने के लिए एक बार आवाज़ सेवा को जाती है। ऊपर 'सब मिटाएँ' दबाते ही स्क्रीन साफ़ हो जाती है।",
+    en: "Aasra never saves your answers on its server. Your voice and the passbook photo go once to the speech service to be read. 'Erase everything' at the top clears the screen.",
+    ta: "ஆஸ்ரா உங்கள் பதில்களை சர்வரில் ஒருபோதும் சேமிப்பதில்லை. உங்கள் குரலும் பாஸ்புக் புகைப்படமும் படிக்க மட்டும் ஒரு முறை பேச்சு சேவைக்குச் செல்லும். மேலே 'அனைத்தையும் அழி' அழுத்தினால் திரை சுத்தமாகும்.",
   },
   consentNoAadhaar: {
     hi: "आसरा आधार नंबर कभी नहीं पूछेगी। फ़ॉर्म पर वह वैकल्पिक है।",
@@ -145,6 +151,22 @@ export const UI = {
   notHeard: { hi: "कुछ सुनाई नहीं दिया। फिर से बोलिए, या लिखकर बताइए।", en: "I didn't hear anything. Please speak again, or type.", ta: "எதுவும் கேட்கவில்லை. மீண்டும் பேசுங்கள், அல்லது எழுதுங்கள்." },
   serviceDown: { hi: "आवाज़ सेवा ने जवाब नहीं दिया। फिर से बोलिए, या लिखकर बताइए।", en: "The speech service did not answer. Please try again, or type.", ta: "பேச்சு சேவை பதில் தரவில்லை. மீண்டும் முயலுங்கள், அல்லது எழுதுங்கள்." },
   tooLong: { hi: "जवाब बहुत लंबा था। 30 सेकंड से छोटा बोलिए।", en: "That answer was too long. Please keep it under 30 seconds.", ta: "பதில் மிக நீளம். 30 வினாடிக்குள் சொல்லுங்கள்." },
+  // The questions and the verdict run on the phone; only hearing the voice needs the internet.
+  offline: {
+    hi: "अभी इंटरनेट नहीं है। आप नीचे लिखकर जवाब दे सकते हैं, बातचीत रुकेगी नहीं।",
+    en: "No internet right now. You can type your answer below, and we carry on.",
+    ta: "இப்போது இணையம் இல்லை. கீழே எழுதிப் பதில் சொல்லலாம், உரையாடல் தொடரும்.",
+  },
+  photoOffline: {
+    hi: "इंटरनेट नहीं है, इसलिए अभी फ़ोटो पढ़ी नहीं जा सकती। सिग्नल आने पर फिर भेजिए, या इसके बिना आगे बढ़िए।",
+    en: "No internet, so the photo cannot be read right now. Send it again when there is signal, or carry on without it.",
+    ta: "இணையம் இல்லை, அதனால் இப்போது புகைப்படத்தைப் படிக்க முடியாது. சிக்னல் வந்ததும் மீண்டும் அனுப்புங்கள், அல்லது அது இல்லாமலே தொடருங்கள்.",
+  },
+  resumed: {
+    hi: "आपके जवाब यहीं हैं, कुछ नहीं खोया। पिछले सवाल से आगे बढ़ते हैं।",
+    en: "Your answers are still here, nothing was lost. We carry on from the last question.",
+    ta: "உங்கள் பதில்கள் இங்கேயே உள்ளன, எதுவும் போகவில்லை. கடைசிக் கேள்வியிலிருந்து தொடரலாம்.",
+  },
   slowDown: { hi: "बहुत जल्दी-जल्दी कोशिश हुई। आधा मिनट रुककर बोलिए।", en: "Too many tries at once. Wait half a minute and speak again.", ta: "அதிக முயற்சிகள். அரை நிமிடம் காத்திருந்து பேசுங்கள்." },
   photoTooBig: { hi: "फ़ोटो बहुत बड़ी है। थोड़ा दूर से फिर लीजिए।", en: "The photo is too large. Take it again from a little further away.", ta: "புகைப்படம் மிகப் பெரியது. சற்றுத் தள்ளி மீண்டும் எடுங்கள்." },
   photoUnreadable: {

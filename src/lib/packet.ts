@@ -43,7 +43,8 @@ export function buildPacket(scheme: Scheme, claim: ClaimData, passbook: Passbook
   if (decision?.lien?.applies) notes.push("The member joined less than 30 days before death; this scheme then pays only for accidental death.");
   // On every packet: families wait for papers and then fear they are too late.
   notes.push(
-    `The form asks for submission "preferably within 30 days" of death. This is a preference, not a cut-off.` +
+    // The two forms count from different days: PMSBY "of the occurrence of the accident", PMJJBY "of death".
+    `The form asks for submission "preferably within 30 days" of ${scheme === "PMSBY" ? "the accident" : "death"}. We found no cut-off date in the scheme rules.` +
       (assessment.lateNote ? " Ask the bank to note the reason for the delay." : ""),
   );
   notes.push("The bank forwards the claim to the insurer. Ask for an acknowledgement with the date.");
@@ -74,6 +75,7 @@ export function buildPacket(scheme: Scheme, claim: ClaimData, passbook: Passbook
       items,
       notes,
       preparedOn: formatIndian(today),
+      state: claim.state,
       questions,
     },
   };

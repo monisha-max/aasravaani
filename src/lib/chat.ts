@@ -10,7 +10,9 @@
  * Spoken numbers are read back digit by digit; details taken from the passbook are confirmed, not re-read.
  */
 import { formatSpoken, iso, yearOf, cmp, isISODate, type ISODate } from "./dates";
-import { joinList, rupeesSpoken, say, speechText } from "./copy";
+import { digitsSpoken, joinList, rupeesSpoken, say, speechText, uses, type CopyKey } from "./copy";
+import { TELE_MANAS, tollFreeSentence } from "./helpline";
+import { parseMeta } from "./intents";
 import { CHAT, CHIP, chatSay, chipLabel, ID_CARD, KIND, KIND_ANY, KYC_SPOKEN, monthYear, ROLE_SPOKEN, type ChatKey, type ChipKey } from "./chat-copy";
 import { start as claimStart, switchLanguage as claimSwitch, turn as claimTurn, withPassbook as claimPassbook, type DialogueState, type Expect, type TurnOptions, type TurnResult, type Utterance } from "./dialogue";
 import { joiningPremium } from "./joinvalues";
@@ -86,6 +88,8 @@ export interface LedgerRow {
 
 export type ChatCard =
   | { kind: "ledger"; rows: LedgerRow[]; holder: string | null; bank: string | null }
+  /** A helpline just said aloud, shown after utterance `after` (a count of this turn's lines). */
+  | { kind: "helpline"; line: "tollfree" | "telemanas"; after: number; state: string | null }
   | { kind: "cover"; summary: CoverSummary }
   | { kind: "joinReview"; join: JoinData; schemes: Scheme[]; premiums: Record<Scheme, number>; total: number }
   | {
@@ -465,6 +469,7 @@ class Turn {
       return this.takeClaim(claimTurn(s.claim, this.claimText(), this.opts));
     }
     if (!this.t) return this.reask();
+    if (this.offScript()) return;
     if (hasAny(this.t, MENU_WORDS)) return this.toMenu();
     if (asksRepeat(this.t)) return this.reask();
     switch (s.step) {
@@ -486,6 +491,45 @@ class Turn {
       default:
         return this.joinAnswer(s.step);
     }
+  }
+
+  /**
+   * Care, a mic check, a person, a language: answered alike in the check and the joining form. (Inside a
+   * claim, the claim dialogue answers these itself.)
+   */
+  private offScript(): boolean {
+    if (this.t.startsWith("@")) return false;
+    const m = parseMeta(this.t);
+    switch (m?.kind) {
+      case "self_harm":
+      case "distress":
+        this.care(m.kind);
+        return true;
+      case "hearing":
+      case "frustrated":
+      case "human":
+        this.care(m.kind === "hearing" ? "hear_you" : m.kind === "human" ? "faq_human" : "frustrated");
+        this.reask();
+        return true;
+      case "language":
+        this.state.lang = m.lang;
+        this.line("lang_switched");
+        this.reask();
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** A line from the claim's copy that may carry a helpline, with the number as a card under it. */
+  private care(key: CopyKey) {
+    const L = this.lang;
+    const st = this.state.join.state;
+    const base = { tollfree: tollFreeSentence(L, st) };
+    // 14416 is five digits, under the run speechText reads one by one, so the voice gets it spelled out.
+    this.out.push({ text: say(L, key, { ...base, tm: TELE_MANAS }), speech: speechText(say(L, key, { ...base, tm: digitsSpoken(TELE_MANAS, L) }), L) });
+    if (uses(key, "tm")) this.cards.push({ kind: "helpline", line: "telemanas", after: this.out.length, state: st });
+    if (uses(key, "tollfree")) this.cards.push({ kind: "helpline", line: "tollfree", after: this.out.length, state: st });
   }
 
   /** The chips' tokens mean nothing to the claim dialogue; send it the words instead. */
@@ -562,8 +606,15 @@ class Turn {
   takeClaim(r: TurnResult) {
     const s = this.state;
     s.claim = r.state;
+    s.lang = r.state.lang;
     s.flow = "claim";
     s.step = "claim";
+    const offset = this.out.length;
+    // The verdict card and the papers carry the toll-free line; Tele-MANAS always gets its own card.
+    const carded = r.events.some((e) => e.type === "verdict" || e.type === "done");
+    for (const e of r.events) {
+      if (e.type === "helpline" && !(e.line === "tollfree" && carded)) this.cards.push({ kind: "helpline", line: e.line, after: offset + e.after, state: r.state.claim.state });
+    }
     this.out.push(...r.say);
     this.claimResult = r;
     this.expect = r.expect;
@@ -571,7 +622,7 @@ class Turn {
     this.quick = [];
     if (r.expect === "yesno") this.yesNoChips();
     if (r.expect === "passbook") this.passbookChips();
-    if (r.events.some((e) => e.type === "done" || e.type === "ended")) {
+    if (r.events.some((e) => e.type === "done" || e.type === "ended" || e.type === "updated")) {
       this.quick = [];
       this.chip("share", "@share");
       this.chip("menu", "@menu");

@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Behind } from "./Behind";
 import { FieldTest } from "./FieldTest";
-import { BriefCard, PapersCard, PassbookCard, VerdictCard } from "./Cards";
+import { BriefCard, HelplineCard, PapersCard, PassbookCard, VerdictCard } from "./Cards";
 import { FormSheet, pagesFor, type Stamp } from "./FormSheet";
 import { downloadPacket, localToday, shrinkImage, sleep } from "./media";
 import {
@@ -25,6 +25,8 @@ import {
   unlockAudio,
 } from "./voice";
 import { withBase } from "@/lib/base";
+import { NetError, offline, request } from "@/lib/net";
+import { clearSession, loadSession, looksLikeConversation, saveSession } from "@/lib/resume";
 import { PASSBOOK_KAMALA, PASSBOOK_MURUGAN, PASSBOOK_RAMESH, PERSONAS, type Persona } from "@/lib/demo";
 import { briefSpeech, buildBrief, footnoteToShow, type BriefSectionId } from "@/lib/brief";
 import { currentAssessment, start, switchLanguage, turn, withPassbook, type Step, type TurnResult } from "@/lib/dialogue";
@@ -51,10 +53,11 @@ const EXAMPLE_PASSBOOK: Record<Lang, Passbook> = { hi: PASSBOOK_RAMESH, ta: PASS
 type Msg =
   | { id: number; who: "aasra" | "family"; kind: "text"; text: string; lang: Lang }
   | { id: number; who: "family"; kind: "passbook"; pb: Passbook; lang: Lang }
-  | { id: number; who: "aasra"; kind: "verdict"; a: Assessment; forms: Scheme[]; lang: Lang }
+  | { id: number; who: "aasra"; kind: "verdict"; a: Assessment; forms: Scheme[]; lang: Lang; state: string | null }
   | { id: number; who: "aasra"; kind: "papers"; lang: Lang }
   | { id: number; who: "aasra"; kind: "brief"; lang: Lang }
-  | { id: number; who: "aasra"; kind: "tally"; spoken: number; typed: number; tapped: number; ms: number; lang: Lang };
+  | { id: number; who: "aasra"; kind: "tally"; spoken: number; typed: number; tapped: number; ms: number; lang: Lang }
+  | { id: number; who: "aasra"; kind: "helpline"; line: "tollfree" | "telemanas"; state: string | null; lang: Lang };
 type NewMsg = Msg extends infer M ? (M extends Msg ? Omit<M, "id"> : never) : never;
 
 type Phase = "landing" | "ready" | "speaking" | "listening" | "thinking" | "reading" | "family" | "over";
@@ -72,6 +75,27 @@ const STAGE: Record<Step, number> = {
 };
 
 const DONT_KNOW: Record<Lang, string> = { hi: "पता नहीं", en: "I don't know", ta: "தெரியாது" };
+
+/** A live conversation, kept in this tab so a reload (or the phone dropping the page) does not lose it. See resume.ts. */
+const RESUME_KEY = "aasra:claim";
+interface Snapshot {
+  lang: Lang;
+  res: TurnResult;
+  msgs: Msg[];
+  nextId: number;
+  tally: { spoken: number; typed: number; tapped: number; startedAt: number };
+  footnoteOn: boolean;
+  pinned: Scheme | null;
+}
+function isSnapshot(d: unknown): d is Snapshot {
+  if (!looksLikeConversation(d, LANGS)) return false;
+  const x = d as unknown as Partial<Snapshot>;
+  const t = x.tally;
+  return (
+    !!t && typeof t.spoken === "number" && typeof t.typed === "number" && typeof t.tapped === "number" && typeof t.startedAt === "number" &&
+    typeof x.footnoteOn === "boolean" && (x.pinned === null || (SCHEMES as readonly unknown[]).includes(x.pinned))
+  );
+}
 
 class HttpError extends Error {
   constructor(public status: number) {
@@ -195,6 +219,33 @@ export default function App() {
     document.documentElement.lang = lang;
   }, [lang]);
 
+  // Back from the camera, or a reload: pick the conversation up where it was. Voice waits for a tap,
+  // since a browser only plays sound after the person has touched the page.
+  useEffect(() => {
+    const saved = loadSession(RESUME_KEY, isSnapshot);
+    if (!saved) return;
+    const C = R.current;
+    C.nextId = saved.nextId;
+    C.tally = saved.tally;
+    C.res = saved.res;
+    setLang(saved.lang);
+    setMode({ kind: "live" });
+    setToday(localToday());
+    setRes(saved.res);
+    setMsgs(saved.msgs);
+    setFootnoteOn(saved.footnoteOn);
+    setPinned(saved.pinned);
+    setPhase("ready");
+    setNotice({ text: ui(saved.lang, "resumed"), tone: "info" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
+  }, []);
+
+  // Only a live conversation the family has started answering is kept; examples never are.
+  useEffect(() => {
+    if (mode?.kind !== "live" || !res || !msgs.some((m) => m.who === "family")) return;
+    saveSession<Snapshot>(RESUME_KEY, { lang, res, msgs, nextId: R.current.nextId, tally: R.current.tally, footnoteOn, pinned });
+  }, [mode, res, msgs, lang, footnoteOn, pinned]);
+
   useEffect(() => {
     document.documentElement.classList.toggle("big", big);
   }, [big]);
@@ -254,12 +305,29 @@ export default function App() {
     R.current.res = r;
     setRes(r);
     const L = r.state.lang;
-    const out: NewMsg[] = r.say.map((u) => ({ who: "aasra" as const, kind: "text" as const, text: u.text, lang: L }));
+    // "हिंदी में बोलिए", said rather than tapped: the screen, captions and listening follow the voice.
+    if (L !== R.current.lang) setLang(L);
+    if (r.events.some((e) => e.type === "restart")) {
+      setPinned(null);
+      setFootnoteOn(false);
+      setPage({ PMSBY: 0, PMJJBY: 0 });
+    }
+    // The verdict card shows the toll-free line already; a separate one is for answers given before it.
+    const carded = r.events.some((e) => e.type === "verdict" || e.type === "done");
+    const out: NewMsg[] = [];
+    r.say.forEach((u, i) => {
+      out.push({ who: "aasra", kind: "text", text: u.text, lang: L });
+      for (const e of r.events) {
+        if (e.type === "helpline" && e.after === i + 1 && !(e.line === "tollfree" && carded)) {
+          out.push({ who: "aasra", kind: "helpline", line: e.line, state: r.state.claim.state, lang: L });
+        }
+      }
+    });
     for (const e of r.events) {
       if (e.type === "verdict") {
         // The card belongs after the verdict sentences and before the next question.
         const at = r.expect !== "none" && out.length > 1 ? out.length - 1 : out.length;
-        out.splice(at, 0, { who: "aasra", kind: "verdict", a: e.assessment, forms: e.forms, lang: L });
+        out.splice(at, 0, { who: "aasra", kind: "verdict", a: e.assessment, forms: e.forms, lang: L, state: r.state.claim.state });
       }
     }
     if (r.events.some((e) => e.type === "done")) {
@@ -420,6 +488,11 @@ export default function App() {
       typedRef.current?.focus();
       return;
     }
+    if (engine === "server" && offline()) {
+      setNotice({ text: ui(C.lang, "offline"), tone: "warn" });
+      typedRef.current?.focus();
+      return;
+    }
     C.listening = true;
     setNotice(null);
     setInterim("");
@@ -441,7 +514,7 @@ export default function App() {
         fd.append("keyterms", JSON.stringify(r.keyterms));
         fd.append("today", C.today);
         if (C.config.hints) fd.append("hints", "1");
-        const resp = await fetch(withBase("/api/listen"), { method: "POST", body: fd });
+        const resp = await request(withBase("/api/listen"), { method: "POST", body: fd }, { timeoutMs: 32_000 });
         if (my !== C.epoch) return;
         if (resp.status === 503) {
           // The server lost its key mid-session: carry on with the browser's recogniser or typing.
@@ -474,11 +547,13 @@ export default function App() {
         if (e.kind === "denied") setNotice({ text: ui(L, "micDenied"), tone: "warn" });
         else if (e.kind === "unsupported") setNotice({ text: ui(L, "noMic"), tone: "warn" });
         else if (e.kind === "silent") setNotice({ text: ui(L, "notHeard"), tone: "warn" });
+        else if (e.kind === "offline") setNotice({ text: ui(L, "offline"), tone: "warn" });
       } else if (e instanceof HttpError) {
         setNotice({ text: ui(L, e.status === 413 ? "tooLong" : e.status === 429 ? "slowDown" : "serviceDown"), tone: "warn" });
       } else {
-        setNotice({ text: ui(L, "serviceDown"), tone: "warn" });
+        setNotice({ text: ui(L, e instanceof NetError && offline() ? "offline" : "serviceDown"), tone: "warn" });
       }
+      if (e instanceof NetError || (e instanceof MicError && e.kind === "offline")) typedRef.current?.focus();
       setPhase("ready");
     } finally {
       if (my === C.epoch) {
@@ -515,6 +590,10 @@ export default function App() {
       setNotice({ text: ui(L, "visionOff"), tone: "warn" });
       return;
     }
+    if (offline()) {
+      setNotice({ text: ui(L, "photoOffline"), tone: "warn" });
+      return;
+    }
     cancelSpeech();
     C.cancelListen?.();
     setPhase("reading");
@@ -522,7 +601,7 @@ export default function App() {
       const img = await shrinkImage(file);
       const fd = new FormData();
       fd.append("image", img, "passbook.jpg");
-      const resp = await fetch(withBase("/api/passbook"), { method: "POST", body: fd });
+      const resp = await request(withBase("/api/passbook"), { method: "POST", body: fd }, { timeoutMs: 65_000 });
       if (my !== C.epoch) return;
       if (!resp.ok) {
         const key = resp.status === 413 ? "photoTooBig" : resp.status === 415 || resp.status === 422 ? "photoUnreadable" : resp.status === 503 ? "visionOff" : resp.status === 429 ? "slowDown" : "serviceDown";
@@ -532,9 +611,9 @@ export default function App() {
       }
       const { passbook } = (await resp.json()) as { passbook: Passbook };
       givePassbook(passbook);
-    } catch {
+    } catch (e) {
       if (my !== C.epoch) return;
-      setNotice({ text: ui(L, "serviceDown"), tone: "warn" });
+      setNotice({ text: ui(L, e instanceof NetError && offline() ? "photoOffline" : "serviceDown"), tone: "warn" });
       setPhase("ready");
     } finally {
       if (fileRef.current) fileRef.current.value = "";
@@ -545,6 +624,7 @@ export default function App() {
 
   const resetConversation = () => {
     const C = R.current;
+    clearSession(RESUME_KEY);
     C.epoch++;
     cancelSpeech();
     C.cancelListen?.();
@@ -678,7 +758,7 @@ export default function App() {
 
   const st = res?.state ?? null;
   const assessment = useMemo(() => (st ? currentAssessment(st, today) : null), [st, today]);
-  const autoScheme: Scheme = st?.verdictGiven && st.forms.length ? st.forms[0] : st?.claim.cause === "illness" ? "PMJJBY" : "PMSBY";
+  const autoScheme: Scheme = st?.verdictGiven && st.forms.length ? st.forms[0] : st?.claim.cause === "illness" || st?.claim.cause === "suicide" ? "PMJJBY" : "PMSBY";
   const scheme = pinned ?? autoScheme;
   const values = useMemo(() => (st && assessment ? formValues(scheme, st.claim, st.passbook, assessment, today) : {}), [st, assessment, scheme, today]);
   const focus: FieldId | null = res?.focus && FORM_MAP[scheme][res.focus] ? res.focus : null;
@@ -744,7 +824,7 @@ export default function App() {
       case "verdict":
         return (
           <div key={m.id} className="msg aasra card-wrap" lang={m.lang}>
-            <VerdictCard a={m.a} lang={m.lang} forms={m.forms} />
+            <VerdictCard a={m.a} lang={m.lang} forms={m.forms} state={m.state} />
           </div>
         );
       case "papers":
@@ -753,6 +833,12 @@ export default function App() {
             <PapersCard state={st} a={assessment} lang={m.lang} today={today} onDownload={(s) => downloadPacket(s, st, today)} />
           </div>
         ) : null;
+      case "helpline":
+        return (
+          <div key={m.id} className="msg aasra card-wrap" lang={m.lang}>
+            <HelplineCard line={m.line} state={m.state} lang={m.lang} />
+          </div>
+        );
       case "tally":
         return (
           <p key={m.id} className="msg tally" lang={m.lang}>

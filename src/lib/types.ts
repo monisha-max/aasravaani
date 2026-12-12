@@ -19,7 +19,10 @@ export type CauseKind =
   | "fall"
   | "animal_attack"
   | "lightning"
+  | "natural_calamity"
+  | "murder"
   | "other_accident"
+  | "suicide"
   | "illness"
   | "unknown";
 
@@ -33,6 +36,11 @@ export const ACCIDENT_CAUSES: ReadonlySet<CauseKind> = new Set<CauseKind>([
   "fall",
   "animal_attack",
   "lightning",
+  // PMSBY FAQ Q14: "Natural calamities being in the nature of accidents, any death ... resulting from
+  // such natural calamities is also covered under PMSBY. While death due to suicide is not covered,
+  // that from murder is covered." Suicide is therefore not here: PMSBY excludes it, PMJJBY pays it.
+  "natural_calamity",
+  "murder",
   "other_accident",
 ]);
 

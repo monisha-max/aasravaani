@@ -19,7 +19,9 @@ function packets(id: string): Record<Scheme, Packet> {
   return { PMSBY: make("PMSBY"), PMJJBY: make("PMJJBY") };
 }
 
-const THIRTY_DAYS = `The form asks for submission "preferably within 30 days" of death. This is a preference, not a cut-off.`;
+// PMSBY's form counts from the accident, PMJJBY's from the death; neither scheme's rules set a cut-off.
+const THIRTY_DAYS = `The form asks for submission "preferably within 30 days" of the accident. We found no cut-off date in the scheme rules.`;
+const THIRTY_DAYS_PMJJBY = `The form asks for submission "preferably within 30 days" of death. We found no cut-off date in the scheme rules.`;
 
 describe("claim packet", () => {
   it("Rekha: a page of questions for the branch, built only from what the passbook shows", () => {
@@ -56,6 +58,7 @@ describe("claim packet", () => {
     const notes = PMSBY.cover.notes.join(" ");
     expect(notes).toMatch(/Premium of Rs 20 was debited on 26\/05\/2026.*Cover runs 01\/06\/2026 to 31\/05\/2027/);
     expect(notes).toContain(THIRTY_DAYS);
+    expect(packets("sunita").PMJJBY.cover.notes).toContain(THIRTY_DAYS_PMJJBY);
     expect(notes).not.toMatch(/reason for the delay/);
   });
 

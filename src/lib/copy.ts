@@ -91,6 +91,56 @@ export const COPY = {
     en: "Now about you. What is your full name?",
     ta: "இப்போது உங்களைப் பற்றி. உங்கள் முழுப் பெயர் என்ன?",
   },
+  ask_claimantName_other: {
+    hi: "नॉमिनी का पूरा नाम क्या है, जैसा बैंक के रिकॉर्ड में लिखा है?",
+    en: "What is the nominee's full name, as written in the bank's records?",
+    ta: "வங்கிப் பதிவில் உள்ளபடி, நாமினியின் முழுப் பெயர் என்ன?",
+  },
+  ask_claimantAge_other: {
+    hi: "नॉमिनी की उम्र कितनी है?",
+    en: "How old is the nominee?",
+    ta: "நாமினியின் வயது என்ன?",
+  },
+  ask_mobile_other: {
+    hi: "नॉमिनी का मोबाइल नंबर बोलिए, ताकि बैंक उनसे संपर्क कर सके।",
+    en: "Please say the nominee's mobile number, so the bank can reach them.",
+    ta: "வங்கி நாமினியைத் தொடர்புகொள்ள, அவர்களின் மொபைல் எண்ணைச் சொல்லுங்கள்.",
+  },
+  ask_payeeAccount_other: {
+    hi: "दावे का पैसा नॉमिनी के अपने खाते में आता है। वह खाता नंबर एक-एक अंक करके बोलिए।",
+    en: "The claim money goes into the nominee's own account. Please say that account number, one digit at a time.",
+    ta: "கோரிக்கைப் பணம் நாமினியின் சொந்தக் கணக்கில் வரும். அந்தக் கணக்கு எண்ணை ஒவ்வொரு எண்ணாகச் சொல்லுங்கள்.",
+  },
+  ask_kyc_other: {
+    hi: "पहचान के लिए नॉमिनी के पास कौन सा कार्ड है? आधार, वोटर कार्ड, या मनरेगा जॉब कार्ड?",
+    en: "Which ID card does the nominee have? Aadhaar, voter ID, or MGNREGA job card?",
+    ta: "அடையாளத்துக்கு நாமினியிடம் எந்த அட்டை உள்ளது? ஆதார், வாக்காளர் அட்டை, அல்லது நூறு நாள் வேலை அட்டை?",
+  },
+  ask_nominee_minor: {
+    hi: "क्या नॉमिनी की उम्र 18 साल से कम है?",
+    en: "Is the nominee under 18?",
+    ta: "நாமினிக்கு 18 வயதுக்குக் குறைவா?",
+  },
+  nominee_other_note: {
+    hi: "तब दावा नॉमिनी के नाम से होगा, और बैंक में फ़ॉर्म पर हस्ताक्षर वही करेंगे। मैं फ़ॉर्म उन्हीं की जानकारी से भरूँगी, तो अब उनके बारे में बताइए।",
+    en: "Then the claim is in the nominee's name, and they sign the form at the bank. I'll fill it with their details, so please tell me about them now.",
+    ta: "அப்படியானால் கோரிக்கை நாமினியின் பெயரில் இருக்கும், வங்கியில் படிவத்தில் அவர்கள்தான் கையெழுத்திடுவார்கள். அவர்களின் விவரங்களோடு படிவத்தை நிரப்புகிறேன், இப்போது அவர்களைப் பற்றிச் சொல்லுங்கள்.",
+  },
+  mobile_count: {
+    hi: "मैंने {n} अंक सुने: {spoken}। मोबाइल नंबर में दस अंक होते हैं। धीरे-धीरे फिर से बोलिए।",
+    en: "I heard {n} digits: {spoken}. A mobile number has ten. Please say it again, slowly.",
+    ta: "நான் {n} எண்கள் கேட்டேன்: {spoken}. மொபைல் எண்ணில் பத்து எண்கள் இருக்கும். மெதுவாக மீண்டும் சொல்லுங்கள்.",
+  },
+  mobile_none: {
+    hi: "कोई बात नहीं, मैं इसे खाली छोड़ देती हूँ। घर के किसी और का नंबर देना हो, तो बैंक में जोड़ सकते हैं।",
+    en: "That's alright, I'll leave it blank. If someone else in the family has a number you can give, it can be added at the bank.",
+    ta: "பரவாயில்லை, இதைக் காலியாக விடுகிறேன். குடும்பத்தில் வேறு யாருடைய எண்ணையாவது கொடுக்கலாம் என்றால், வங்கியில் சேர்க்கலாம்.",
+  },
+  payee_no_account: {
+    hi: "दावे का पैसा दावेदार के नाम के बैंक खाते में ही आता है, इसलिए एक खाता चाहिए। जन धन खाता किसी भी बैंक शाखा या बैंक मित्र के पास खुल सकता है, और उसमें कोई न्यूनतम राशि नहीं रखनी होती। यह लाइन मैं खाली छोड़ रही हूँ, खाता खुलने पर बैंक में भर दीजिए।",
+    en: "The claim money is paid into a bank account in the claimant's own name, so one is needed. A Jan Dhan account can be opened at any bank branch or Bank Mitra, and it needs no minimum balance. I'll leave this line blank; fill it in at the bank once the account is open.",
+    ta: "கோரிக்கைப் பணம் கோருபவரின் சொந்தப் பெயரில் உள்ள வங்கிக் கணக்கில்தான் வரும், அதனால் ஒரு கணக்கு தேவை. ஜன் தன் கணக்கை எந்த வங்கிக் கிளையிலும் அல்லது பேங்க் மித்ராவிடமும் திறக்கலாம், அதில் குறைந்தபட்ச இருப்பு தேவையில்லை. இந்த வரியைக் காலியாக விடுகிறேன், கணக்கு திறந்ததும் வங்கியில் நிரப்புங்கள்.",
+  },
   ask_claimantAge: {
     hi: "आपकी उम्र कितनी है?",
     en: "How old are you?",
@@ -112,10 +162,11 @@ export const COPY = {
     ta: "கோரிக்கைப் பணம் எந்தக் கணக்கில் வர வேண்டும்? உங்கள் கணக்கும் அதே கிளையில் ({where}) இருந்தால் அதைச் சொல்லி, உங்கள் கணக்கு எண்ணை ஒவ்வொரு எண்ணாகச் சொல்லுங்கள்.",
   },
   ask_payee_digits: {
-    hi: "ठीक है। अब अपना खाता नंबर एक-एक अंक करके बोलिए।",
-    en: "Alright. Now please say your account number, one digit at a time.",
-    ta: "சரி. இப்போது உங்கள் கணக்கு எண்ணை ஒவ்வொரு எண்ணாகச் சொல்லுங்கள்.",
+    hi: "ठीक है। अब खाता नंबर एक-एक अंक करके बोलिए।",
+    en: "Alright. Now please say the account number, one digit at a time.",
+    ta: "சரி. இப்போது கணக்கு எண்ணை ஒவ்வொரு எண்ணாகச் சொல்லுங்கள்.",
   },
+  bank_noted: { hi: "{bank}, लिख लिया।", en: "{bank}, noted.", ta: "{bank}, குறித்துக்கொண்டேன்." },
   branch_of: { hi: "{bank} की {branch} शाखा", en: "{bank}, {branch} branch", ta: "{bank} {branch} கிளை" },
   ask_payeeBank: {
     hi: "यह खाता किस बैंक में है?",
@@ -166,10 +217,50 @@ export const COPY = {
     en: "Sorry. Please say it again, slowly.",
     ta: "மன்னிக்கவும். தயவுசெய்து மெதுவாக மீண்டும் சொல்லுங்கள்.",
   },
+  retry_example: {
+    hi: "जैसे, आप बोल सकते हैं: {example}। चाहें तो नीचे लिख भी सकते हैं।",
+    en: "For example, you could say: {example}. You can also type it below.",
+    ta: "உதாரணமாக, இப்படிச் சொல்லலாம்: {example}. கீழே தட்டச்சும் செய்யலாம்.",
+  },
   not_understood: {
     hi: "माफ़ कीजिए, मैं ठीक से समझ नहीं पाई।",
     en: "Sorry, I didn't quite catch that.",
     ta: "மன்னிக்கவும், எனக்குச் சரியாகப் புரியவில்லை.",
+  },
+  skip_needed: {
+    hi: "यह फ़ॉर्म पर ज़रूरी है। जितना पता हो, उतना बताइए।",
+    en: "This one is needed on the form. Please tell me as best you can.",
+    ta: "இது படிவத்தில் தேவை. தெரிந்த அளவு சொல்லுங்கள்.",
+  },
+  minor_speaker: {
+    hi: "आपकी उम्र 18 से कम है, इसलिए फ़ॉर्म पर आपकी तरफ़ से कोई बड़ा व्यक्ति संरक्षक के रूप में साइन करेगा। नॉमिनी के रूप में नाम आपका ही रहेगा। उन्हें अभी अपने पास बुला लीजिए।",
+    en: "You are under 18, so an adult signs the form for you, as your guardian (appointee). Your name stays on it as the nominee. Please ask that adult to sit with you now.",
+    ta: "உங்களுக்கு 18 வயதுக்குக் குறைவு, அதனால் உங்கள் சார்பாக ஒரு பெரியவர் பாதுகாவலராகக் கையெழுத்திடுவார். நாமினியாக உங்கள் பெயரே இருக்கும். அவரை இப்போது அருகில் அழைத்துக்கொள்ளுங்கள்.",
+  },
+  ask_guardianName: {
+    hi: "जो बड़े आपकी तरफ़ से साइन करेंगे, उनका पूरा नाम क्या है?",
+    en: "What is the full name of the adult who will sign for you?",
+    ta: "உங்களுக்காகக் கையெழுத்திடும் பெரியவரின் முழுப் பெயர் என்ன?",
+  },
+  ask_guardianAge: {
+    hi: "और उनकी उम्र कितनी है?",
+    en: "And how old are they?",
+    ta: "அவருக்கு வயது என்ன?",
+  },
+  minor_heir_note: {
+    hi: "आपकी उम्र 18 से कम है, इसलिए बैंक में आपकी तरफ़ से कोई बड़ा संरक्षक साइन करेगा। उन्हें साथ ले जाइए।",
+    en: "You are under 18, so at the bank an adult guardian signs for you. Please take them with you.",
+    ta: "உங்களுக்கு 18 வயதுக்குக் குறைவு, அதனால் வங்கியில் உங்கள் சார்பாக ஒரு பெரியவர் பாதுகாவலராகக் கையெழுத்திடுவார். அவரை உடன் அழைத்துச் செல்லுங்கள்.",
+  },
+  verdict_changed: {
+    hi: "इससे पहले बताई बात बदल जाती है, इसलिए फिर से बताती हूँ।",
+    en: "That changes what I told you earlier, so here it is again.",
+    ta: "இது முன்பு சொன்னதை மாற்றுகிறது, அதனால் மீண்டும் சொல்கிறேன்.",
+  },
+  form_updated: {
+    hi: "फ़ॉर्म में भी यही बदल दिया है।",
+    en: "The form now shows this.",
+    ta: "படிவத்திலும் இதை மாற்றிவிட்டேன்.",
   },
   skip_ok: {
     hi: "कोई बात नहीं, इसे बैंक में भर लेंगे।",
@@ -185,6 +276,11 @@ export const COPY = {
     hi: "कोई बात नहीं। पासबुक के बिना मैं पक्का नहीं कह सकती कि बीमा चालू था, पर बैंक अपने रिकॉर्ड से देख लेगा। हम फ़ॉर्म तैयार कर लेते हैं, ताकि एक ही चक्कर में काम हो जाए।",
     en: "That's alright. Without the passbook I can't be sure the insurance was active, but the bank can check its records. Let's prepare the form so one visit is enough.",
     ta: "பரவாயில்லை. பாஸ்புக் இல்லாமல் காப்பீடு செயலில் இருந்ததா என்று உறுதியாகச் சொல்ல முடியாது, ஆனால் வங்கி தன் பதிவுகளில் பார்க்கும். ஒரே முறை சென்றால் போதும் என்பதற்காக படிவத்தைத் தயார் செய்வோம்.",
+  },
+  passbook_none_early: {
+    hi: "कोई बात नहीं, पासबुक के बिना भी फ़ॉर्म बन जाएगा। बीमा चालू था या नहीं, यह बैंक अपने रिकॉर्ड से देख लेगा। बाद में मिल जाए, तो दिखा दीजिए।",
+    en: "That's alright, the form can be made without it. The bank can check its own records for the insurance. If you find it later, just show it to me.",
+    ta: "பரவாயில்லை, பாஸ்புக் இல்லாமலும் படிவம் தயாராகும். காப்பீடு செயலில் இருந்ததா என்பதை வங்கி தன் பதிவுகளில் பார்க்கும். பிறகு கிடைத்தால் காட்டுங்கள்.",
   },
   appointee_note: {
     hi: "ठीक है, तो आप संरक्षक के रूप में दावा करेंगे।",
@@ -207,9 +303,9 @@ export const COPY = {
     ta: "உங்கள் படிவம் தயார். {forms} கீழே பதிவிறக்கம் அல்லது அச்சிடுங்கள். வங்கிக்கு இந்த ஆவணங்களை எடுத்துச் செல்லுங்கள்: {docs}. வங்கியில் மட்டுமே கையெழுத்திடுங்கள். இது உங்கள் குடும்பத்துக்கு உதவும் என்று நம்புகிறேன்.",
   },
   late_note: {
-    hi: "एक बात: फ़ॉर्म पर लिखा है 'जहाँ तक हो सके 30 दिन के अंदर'। यह सलाह है, आख़िरी तारीख़ नहीं। देर हो गई हो, तब भी दावा ज़रूर कीजिए।",
-    en: "One thing: the form says 'preferably within 30 days'. That is advice, not a deadline. Please file even if it's late.",
-    ta: "ஒன்று: படிவத்தில் 'முடிந்தவரை 30 நாட்களுக்குள்' என்று உள்ளது. இது அறிவுரை, கடைசி தேதி அல்ல. தாமதமானாலும் கோரிக்கை செய்யுங்கள்.",
+    hi: "एक बात: फ़ॉर्म पर लिखा है 'जहाँ तक हो सके 30 दिन के अंदर'। योजना के नियमों में मुझे कोई आख़िरी तारीख़ नहीं मिली। देर हो गई हो, तब भी दावा ज़रूर कीजिए।",
+    en: "One thing: the form says 'preferably within 30 days'. I found no cut-off date in the scheme rules. Please file even if it's late.",
+    ta: "ஒன்று: படிவத்தில் 'முடிந்தவரை 30 நாட்களுக்குள்' என்று உள்ளது. திட்ட விதிகளில் கடைசி தேதி எதுவும் எனக்குக் கிடைக்கவில்லை. தாமதமானாலும் கோரிக்கை செய்யுங்கள்.",
   },
 
   // ---------------- verdicts ----------------
@@ -248,6 +344,16 @@ export const COPY = {
     hi: "सुरक्षा बीमा सिर्फ़ दुर्घटना में मृत्यु पर मिलता है, इसलिए वह इस मामले में नहीं बनता। लेकिन जीवन ज्योति बीमा किसी भी कारण से मृत्यु पर 2 लाख देता है। चलिए, उसका फ़ॉर्म भरते हैं।",
     en: "Suraksha Bima pays only for accidental death, so it does not apply here. But Jeevan Jyoti Bima pays 2 lakh for death from any cause. Let's fill that form.",
     ta: "சுரக்ஷா பீமா விபத்து மரணத்துக்கு மட்டுமே, அதனால் இங்கு பொருந்தாது. ஆனால் ஜீவன் ஜோதி பீமா எந்தக் காரணத்தால் இறந்தாலும் 2 லட்சம் தரும். அந்தப் படிவத்தை நிரப்புவோம்.",
+  },
+  v_amount_pmjjby_suicide: {
+    hi: "मुझे बहुत दुख है। सुरक्षा बीमा आत्महत्या पर नहीं मिलता, इसलिए वह इस मामले में नहीं बनता। लेकिन जीवन ज्योति बीमा किसी भी कारण से मृत्यु पर 2 लाख देता है, इसमें आत्महत्या भी शामिल है। चलिए, उसका फ़ॉर्म भरते हैं।",
+    en: "I am so sorry. Suraksha Bima does not pay for suicide, so it does not apply here. But Jeevan Jyoti Bima pays 2 lakh for death from any cause, and that includes suicide. Let's fill that form.",
+    ta: "மிகவும் வருந்துகிறேன். தற்கொலைக்கு சுரக்ஷா பீமா இல்லை, அதனால் இங்கு பொருந்தாது. ஆனால் ஜீவன் ஜோதி பீமா எந்தக் காரணத்தால் இறந்தாலும் 2 லட்சம் தரும், தற்கொலையும் இதில் அடங்கும். அந்தப் படிவத்தை நிரப்புவோம்.",
+  },
+  v_check_bank_age: {
+    hi: "उम्र {cap} साल की सीमा के बिल्कुल पास है, इसलिए {scheme} पर आख़िरी बात बैंक के रिकॉर्ड में लिखी जन्मतिथि से तय होगी। फ़ॉर्म फिर भी तैयार कर लेते हैं।",
+    en: "The age is right at the {cap}-year line, so for {scheme} the date of birth on the bank's record decides. We'll still prepare the form.",
+    ta: "வயது {cap} வரம்புக்கு மிக அருகில் உள்ளது, எனவே {scheme} பற்றி வங்கிப் பதிவில் உள்ள பிறந்த தேதியே முடிவு செய்யும். படிவத்தைத் தயார் செய்வோம்.",
   },
   v_amount_single: {
     hi: "आपका {scheme} में {total} का हक़ बनता है। चलिए, फ़ॉर्म भरते हैं।",
@@ -328,9 +434,9 @@ export const COPY = {
     ta: "{from} முதல் {to} வரை {scheme} பிரீமியம் கழிக்கப்படவே இல்லை. ஆனால் பாஸ்புக்கின்படி அந்த நாட்கள் முழுவதும் கணக்கில் குறைந்தது {bal} இருந்தது. அது பிரீமியத்தை விட அதிகம்.",
   },
   missed_ask_enough: {
-    hi: "इसका जवाब बैंक को देना चाहिए। बैंक से लिखकर पूछिए कि प्रीमियम क्यों नहीं कटा, और क्या खाताधारक को इसकी ख़बर दी गई थी। ऐसे कुछ मामलों में उपभोक्ता आयोग ने बैंक को ज़िम्मेदार ठहराया है।",
-    en: "That is for the bank to explain. Ask the bank in writing why the premium was not taken, and whether the account holder was told. In some cases like this, consumer commissions have held the bank responsible.",
-    ta: "இதற்கு வங்கிதான் விளக்கம் தர வேண்டும். பிரீமியம் ஏன் கழிக்கப்படவில்லை, கணக்குதாரருக்கு அது தெரிவிக்கப்பட்டதா என்று வங்கியிடம் எழுத்துமூலம் கேளுங்கள். இது போன்ற சில வழக்குகளில் நுகர்வோர் ஆணையம் வங்கியைப் பொறுப்பாக்கியுள்ளது.",
+    hi: "इसका जवाब बैंक को देना चाहिए। बैंक से लिखकर पूछिए कि पैसे होते हुए भी प्रीमियम क्यों नहीं कटा, और क्या खाताधारक को इसकी ख़बर दी गई थी। बैंक का लिखित जवाब संभालकर रखिए।",
+    en: "That is for the bank to explain. Ask the bank in writing why the premium was not taken when the money was there, and whether the account holder was told. Keep the bank's written answer safe.",
+    ta: "இதற்கு வங்கிதான் விளக்கம் தர வேண்டும். பணம் இருந்தும் பிரீமியம் ஏன் கழிக்கப்படவில்லை, கணக்குதாரருக்கு அது தெரிவிக்கப்பட்டதா என்று வங்கியிடம் எழுத்துமூலம் கேளுங்கள். வங்கியின் எழுத்துப்பூர்வ பதிலைப் பத்திரமாக வைத்திருங்கள்.",
   },
   missed_ask: {
     hi: "बैंक जाएँ तो लिखकर पूछिए कि क्या खाताधारक को बताया गया था कि प्रीमियम नहीं कटा।",
@@ -338,9 +444,9 @@ export const COPY = {
     ta: "வங்கிக்குச் செல்லும்போது, பிரீமியம் கழிக்கப்படவில்லை என்று கணக்குதாரருக்குத் தெரிவிக்கப்பட்டதா என்று எழுத்துமூலம் கேளுங்கள்.",
   },
   missed_helpline: {
-    hi: "साथ ही हेल्पलाइन 1800 180 1111 पर पूछ लीजिए कि कहीं किसी और खाते से बीमा तो नहीं था।",
-    en: "Also call the helpline, 1800 180 1111, and ask whether there was cover through another account.",
-    ta: "மேலும் 1800 180 1111 உதவி எண்ணில் அழைத்து, வேறு கணக்கில் காப்பீடு இருந்ததா என்று கேளுங்கள்.",
+    hi: "साथ ही जन सुरक्षा के टोल-फ़्री नंबर पर पूछ लीजिए कि कहीं किसी और खाते से बीमा तो नहीं था। {tollfree}",
+    en: "Also call the Jan Suraksha toll-free line and ask whether there was cover through another account. {tollfree}",
+    ta: "மேலும் ஜன் சுரக்ஷா இலவச உதவி எண்ணில் அழைத்து, வேறு கணக்கில் காப்பீடு இருந்ததா என்று கேளுங்கள். {tollfree}",
   },
   offer_missed: {
     hi: "क्या मैं दावे का फ़ॉर्म तैयार कर दूँ, साथ में बैंक के लिए सवालों का एक पन्ना?",
@@ -353,19 +459,29 @@ export const COPY = {
     ta: "சரி. எப்போது வங்கிக்குச் சென்றாலும், கழிக்கப்படாத பிரீமியம் பற்றி எழுத்துமூலம் கேளுங்கள். உங்கள் குடும்பத்துக்கு என் இரங்கல்கள். எப்போது தேவைப்பட்டாலும் நான் இங்கே இருக்கிறேன்.",
   },
   v_do_not_travel_rules: {
-    hi: "मुझे आपको सच बताना चाहिए। {why} अभी बैंक का चक्कर मत लगाइए। कोई सवाल हो तो हेल्पलाइन 1800 180 1111 पर पूछ सकते हैं।",
-    en: "I should be honest with you. {why} Please don't make the trip to the bank for this. If you have questions, the helpline is 1800 180 1111.",
-    ta: "உங்களிடம் உண்மையைச் சொல்ல வேண்டும். {why} இதற்காக வங்கிக்குப் போக வேண்டாம். கேள்விகள் இருந்தால் 1800 180 1111 உதவி எண்ணை அழைக்கலாம்.",
+    hi: "मुझे आपको सच बताना चाहिए। {why} अभी बैंक का चक्कर मत लगाइए। कोई सवाल हो तो जन सुरक्षा के टोल-फ़्री नंबर पर पूछ सकते हैं। {tollfree}",
+    en: "I should be honest with you. {why} Please don't make the trip to the bank for this. If you have questions, call the Jan Suraksha toll-free line. {tollfree}",
+    ta: "உங்களிடம் உண்மையைச் சொல்ல வேண்டும். {why} இதற்காக வங்கிக்குப் போக வேண்டாம். கேள்விகள் இருந்தால் ஜன் சுரக்ஷா இலவச உதவி எண்ணை அழைக்கலாம். {tollfree}",
   },
   v_do_not_travel_notfound: {
-    hi: "इन पन्नों में मई से {event} तक कहीं भी बीमा का प्रीमियम कटा नहीं दिखता। हो सकता है वे इस खाते से बीमा में जुड़े ही नहीं थे। बैंक जाने से पहले हेल्पलाइन 1800 180 1111 पर फ़ोन करके पूछ लीजिए।",
-    en: "These pages show no insurance premium from May through {event}. They may not have been enrolled through this account. Before going to the bank, call the helpline, 1800 180 1111, to check.",
-    ta: "இந்தப் பக்கங்களில் மே முதல் {event} வரை காப்பீட்டு பிரீமியம் எதுவும் கழிக்கப்படவில்லை. இந்தக் கணக்கு மூலம் அவர் சேர்ந்திருக்காமல் இருக்கலாம். வங்கிக்குச் செல்லும் முன் 1800 180 1111 உதவி எண்ணில் கேளுங்கள்.",
+    hi: "इन पन्नों में मई से {event} तक कहीं भी बीमा का प्रीमियम कटा नहीं दिखता। हो सकता है वे इस खाते से बीमा में जुड़े ही नहीं थे। बैंक जाने से पहले जन सुरक्षा के टोल-फ़्री नंबर पर फ़ोन करके पूछ लीजिए। {tollfree}",
+    en: "These pages show no insurance premium from May through {event}. They may not have been enrolled through this account. Before going to the bank, call the Jan Suraksha toll-free line to check. {tollfree}",
+    ta: "இந்தப் பக்கங்களில் மே முதல் {event} வரை காப்பீட்டு பிரீமியம் எதுவும் கழிக்கப்படவில்லை. இந்தக் கணக்கு மூலம் அவர் சேர்ந்திருக்காமல் இருக்கலாம். வங்கிக்குச் செல்லும் முன் ஜன் சுரக்ஷா இலவச உதவி எண்ணில் கேளுங்கள். {tollfree}",
   },
   why_not_accident: {
     hi: "सुरक्षा बीमा सिर्फ़ दुर्घटना में मृत्यु पर मिलता है।",
     en: "Suraksha Bima pays only for accidental death.",
     ta: "சுரக்ஷா பீமா விபத்து மரணத்துக்கு மட்டுமே.",
+  },
+  why_suicide: {
+    hi: "सुरक्षा बीमा आत्महत्या पर नहीं मिलता। यह उसके सवाल-जवाब में साफ़ लिखा है।",
+    en: "Suraksha Bima does not pay when the death was by suicide. Its official FAQ says so plainly.",
+    ta: "தற்கொலை மரணத்துக்கு சுரக்ஷா பீமா இல்லை. இது அதன் அதிகாரப்பூர்வ கேள்வி-பதிலில் தெளிவாக உள்ளது.",
+  },
+  why_too_young: {
+    hi: "{scheme} में सिर्फ़ 18 साल या उससे बड़े लोग जुड़ सकते हैं। अगर उम्र अलग है, तो बैंक का रिकॉर्ड मान्य होगा।",
+    en: "{scheme} enrols only people aged 18 and over. If the age is different, the bank's record decides.",
+    ta: "{scheme} 18 வயது அல்லது அதற்கு மேற்பட்டவர்களை மட்டுமே சேர்க்கும். வயது வேறு என்றால் வங்கிப் பதிவே இறுதி.",
   },
   why_lien: {
     hi: "जीवन ज्योति बीमा शुरू होने के 30 दिन के अंदर बीमारी से मृत्यु पर दावा नहीं बनता। यह नियम फ़ॉर्म पर ही लिखा है।",
@@ -395,14 +511,14 @@ export const COPY = {
     ta: "சுரக்ஷா பீமா விபத்து மரணத்துக்கு 2 லட்சம், ஜீவன் ஜோதி பீமா எந்தக் காரணத்தால் இறந்தாலும் 2 லட்சம் ரூபாய் தரும்.",
   },
   faq_late: {
-    hi: "फ़ॉर्म पर लिखा है 'जहाँ तक हो सके 30 दिन के अंदर'। यह सलाह है, आख़िरी तारीख़ नहीं। देर हो गई हो, तब भी दावा ज़रूर कीजिए।",
-    en: "The form says 'preferably within 30 days'. That is advice, not a deadline. Please file even if it's late.",
-    ta: "படிவத்தில் 'முடிந்தவரை 30 நாட்களுக்குள்' என்று உள்ளது. இது அறிவுரை, கடைசி தேதி அல்ல. தாமதமானாலும் கோரிக்கை செய்யுங்கள்.",
+    hi: "फ़ॉर्म पर लिखा है 'जहाँ तक हो सके 30 दिन के अंदर'। सुरक्षा बीमा में यह दुर्घटना के दिन से गिना जाता है, जीवन ज्योति में मृत्यु के दिन से। योजना के नियमों में मुझे कोई आख़िरी तारीख़ नहीं मिली। देर हो गई हो, तब भी दावा ज़रूर कीजिए।",
+    en: "The form says 'preferably within 30 days': from the accident for Suraksha Bima, from the death for Jeevan Jyoti. I found no cut-off date in the scheme rules. Please file even if it's late.",
+    ta: "படிவத்தில் 'முடிந்தவரை 30 நாட்களுக்குள்' என்று உள்ளது: சுரக்ஷா பீமாவுக்கு விபத்து நாளிலிருந்து, ஜீவன் ஜோதிக்கு இறந்த நாளிலிருந்து. திட்ட விதிகளில் கடைசி தேதி எதுவும் எனக்குக் கிடைக்கவில்லை. தாமதமானாலும் கோரிக்கை செய்யுங்கள்.",
   },
   faq_how_long: {
-    hi: "बैंक फ़ॉर्म बीमा कंपनी को भेजता है, और पैसा सीधे आपके खाते में आता है। समय हर बैंक में अलग हो सकता है। जमा करते समय विनम्रता से तारीख़ वाली पावती माँग लीजिए।",
-    en: "The bank sends the form to the insurer, and the money comes straight into your account. Timing varies by bank. When you submit, politely ask for a dated acknowledgement.",
-    ta: "வங்கி படிவத்தைக் காப்பீட்டு நிறுவனத்துக்கு அனுப்பும், பணம் நேரடியாக உங்கள் கணக்கில் வரும். நேரம் வங்கிக்கு வங்கி மாறலாம். சமர்ப்பிக்கும்போது தேதியுடன் கூடிய ஒப்புகைச் சீட்டை மரியாதையாகக் கேளுங்கள்.",
+    hi: "बैंक फ़ॉर्म बीमा कंपनी को भेजता है, और पैसा नॉमिनी के बैंक खाते में आता है। योजना के नियमों और सवाल-जवाब में मुझे कोई तय समय नहीं मिला। जमा करते समय विनम्रता से तारीख़ वाली पावती माँग लीजिए।",
+    en: "The bank sends the form to the insurer, and the money is paid into the nominee's bank account. The scheme rules and FAQs I have give no fixed time. When you submit, politely ask for a dated acknowledgement.",
+    ta: "வங்கி படிவத்தைக் காப்பீட்டு நிறுவனத்துக்கு அனுப்பும், பணம் நாமினியின் வங்கிக் கணக்கில் செலுத்தப்படும். திட்ட விதிகளிலும் கேள்வி-பதிலிலும் குறிப்பிட்ட கால அளவு எதுவும் எனக்குக் கிடைக்கவில்லை. சமர்ப்பிக்கும்போது தேதியுடன் கூடிய ஒப்புகைச் சீட்டை மரியாதையாகக் கேளுங்கள்.",
   },
   faq_where_fir: {
     hi: "FIR की कॉपी उस थाने से मिलती है जहाँ मामला दर्ज हुआ था।",
@@ -415,9 +531,9 @@ export const COPY = {
     ta: "பிரேத பரிசோதனை அறிக்கை அதைச் செய்த அரசு மருத்துவமனையில் அல்லது காவல் நிலையம் மூலம் கிடைக்கும்.",
   },
   faq_cost: {
-    hi: "योजना के नियमों और फ़ॉर्म में दावे की कोई फ़ीस नहीं लिखी है। कोई पैसे माँगे, तो हेल्पलाइन 1800 180 1111 पर बताइए।",
-    en: "The scheme rules and the form list no fee for a claim. If anyone asks you for money, report it to the helpline, 1800 180 1111.",
-    ta: "திட்ட விதிகளிலும் படிவத்திலும் கோரிக்கைக் கட்டணம் எதுவும் இல்லை. யாராவது பணம் கேட்டால் 1800 180 1111 உதவி எண்ணில் தெரிவியுங்கள்.",
+    hi: "योजना के नियमों और फ़ॉर्म में दावे की कोई फ़ीस नहीं लिखी है। कोई पैसे माँगे, तो जन सुरक्षा के टोल-फ़्री नंबर पर बताइए। {tollfree}",
+    en: "The scheme rules and the form list no fee for a claim. If anyone asks you for money, report it on the Jan Suraksha toll-free line. {tollfree}",
+    ta: "திட்ட விதிகளிலும் படிவத்திலும் கோரிக்கைக் கட்டணம் எதுவும் இல்லை. யாராவது பணம் கேட்டால் ஜன் சுரக்ஷா இலவச உதவி எண்ணில் தெரிவியுங்கள். {tollfree}",
   },
   faq_who_decides: {
     hi: "फ़ैसला बीमा कंपनी करती है, बैंक के ज़रिए। मैं सिर्फ़ नियमों के हिसाब से बताती हूँ और फ़ॉर्म भरती हूँ।",
@@ -439,12 +555,154 @@ export const COPY = {
     en: "I am Aasra, a computer helper. I am not the bank, and I do not decide the claim. I listen to you and fill the government claim form, so you can go to the bank once, ready.",
     ta: "நான் ஆஸ்ரா, ஒரு கணினி உதவியாளர். நான் வங்கி அல்ல, கோரிக்கையின் முடிவையும் எடுப்பதில்லை. நீங்கள் சொல்வதைக் கேட்டு அரசுக் கோரிக்கைப் படிவத்தை நிரப்புகிறேன், அதனால் நீங்கள் தயாராக ஒரே முறை வங்கிக்குப் போகலாம்.",
   },
+  faq_who_made: {
+    hi: "मुझे अलग से, एक मुफ़्त सहायक के रूप में बनाया गया है, उन परिवारों के लिए जो इन दो योजनाओं का दावा कर रहे हैं। मैं सरकार, बैंक या बीमा कंपनी की ओर से नहीं हूँ।",
+    en: "I was built independently, as a free helper for families claiming these two schemes. I am not from the government, a bank or an insurance company.",
+    ta: "இந்த இரண்டு திட்டங்களில் கோரிக்கை செய்யும் குடும்பங்களுக்காக, ஒரு இலவச உதவியாளராக, தனியாக உருவாக்கப்பட்டேன். நான் அரசு, வங்கி அல்லது காப்பீட்டு நிறுவனத்தைச் சேர்ந்தவள் அல்ல.",
+  },
+  faq_scam: {
+    hi: "सावधान रहना सही है। मैं कभी पैसे, ओटीपी, एटीएम पिन या पासवर्ड नहीं माँगती, और आधार नंबर भी नहीं पूछती। दावा मैं जमा नहीं करती: फ़ॉर्म आप ख़ुद बैंक में देते हैं, और पैसा नॉमिनी के बैंक खाते में आता है। कोई इस दावे के लिए पैसे या ओटीपी माँगे, तो मत दीजिए, और जन सुरक्षा के टोल-फ़्री नंबर पर बताइए। {tollfree}",
+    en: "It is right to be careful. I never ask for money, an OTP, an ATM PIN or a password, and I never ask for your Aadhaar number. I don't submit the claim: you hand in the form yourself at the bank, and the money is paid into the nominee's bank account. If anyone asks you for money or an OTP for this claim, don't give it, and report it on the Jan Suraksha toll-free line. {tollfree}",
+    ta: "கவனமாக இருப்பது சரிதான். நான் ஒருபோதும் பணம், ஓடிபி, ஏடிஎம் பின் அல்லது கடவுச்சொல் கேட்பதில்லை, ஆதார் எண்ணும் கேட்பதில்லை. கோரிக்கையை நான் சமர்ப்பிப்பதில்லை: படிவத்தை நீங்களே வங்கியில் கொடுக்கிறீர்கள், பணம் நாமினியின் வங்கிக் கணக்கில் வரும். இந்தக் கோரிக்கைக்காக யாராவது பணம் அல்லது ஓடிபி கேட்டால் கொடுக்காதீர்கள், ஜன் சுரக்ஷா இலவச எண்ணில் தெரிவியுங்கள். {tollfree}",
+  },
+  faq_privacy: {
+    hi: "आप जो बताते हैं, वह मैं कहीं सहेजकर नहीं रखती। वह आपके फ़ोन पर इसी पन्ने में रहता है, और पन्ना बंद करते ही मिट जाता है। आपकी आवाज़ समझने और पासबुक पढ़ने के लिए, रिकॉर्डिंग और फ़ोटो एक स्पीच सेवा को भेजे जाते हैं, जो उन्हें लिखे शब्दों में बदलती है। मैं आधार नंबर, ओटीपी या एटीएम पिन कभी नहीं पूछती।",
+    en: "I don't save what you tell me anywhere. It stays in this page on your phone, and is gone when you close it. To understand your voice and read the passbook, the recording and the photo are sent to a speech service that turns them into text. I never ask for your Aadhaar number, an OTP or an ATM PIN.",
+    ta: "நீங்கள் சொல்வதை நான் எங்கும் சேமிப்பதில்லை. அது உங்கள் போனில் இந்தப் பக்கத்திலேயே இருக்கும், பக்கத்தை மூடினால் அழிந்துவிடும். உங்கள் குரலைப் புரிந்துகொள்ளவும் பாஸ்புக்கைப் படிக்கவும், பதிவும் புகைப்படமும் ஒரு பேச்சு சேவைக்கு அனுப்பப்பட்டு எழுத்தாக மாற்றப்படும். ஆதார் எண், ஓடிபி அல்லது ஏடிஎம் பின் நான் ஒருபோதும் கேட்பதில்லை.",
+  },
+  faq_call_bank: {
+    hi: "मैं आपकी ओर से बैंक को फ़ोन नहीं कर सकती, न वहाँ जा सकती हूँ। मैं दावा फ़ॉर्म भर सकती हूँ, और शाखा के लिए सवालों का एक पन्ना बना सकती हूँ, ताकि एक बार जाने में काम हो जाए।",
+    en: "I can't call or visit the bank for you. What I can do is fill the claim form, with a page of questions for the branch, so that one visit is enough.",
+    ta: "உங்களுக்காக நான் வங்கியை அழைக்கவோ அங்கு செல்லவோ முடியாது. கோரிக்கைப் படிவத்தை நிரப்பி, கிளைக்கான கேள்விகள் கொண்ட ஒரு பக்கத்தையும் தயார் செய்வேன், அதனால் ஒரு முறை சென்றால் போதும்.",
+  },
+  faq_human: {
+    hi: "मैं एक कंप्यूटर सहायक हूँ, इंसान नहीं। किसी व्यक्ति से बात करनी हो, तो जन सुरक्षा के टोल-फ़्री नंबर पर फ़ोन कीजिए। {tollfree} अपनी बैंक शाखा में भी पूछ सकते हैं, जहाँ दावा जमा होता है। और अगर मन की बात किसी से कहनी हो, तो टेली-मानस {tm} मुफ़्त है, दिन-रात।",
+    en: "I am a computer helper, not a person. To talk to a person, call the Jan Suraksha toll-free line. {tollfree} You can also ask at your bank branch, where the claim is handed in. And if you would like someone to talk to about how you are feeling, Tele-MANAS on {tm} is free, day and night.",
+    ta: "நான் ஒரு கணினி உதவியாளர், மனிதர் அல்ல. ஒருவரிடம் பேச வேண்டுமென்றால், ஜன் சுரக்ஷா இலவச எண்ணை அழையுங்கள். {tollfree} கோரிக்கை கொடுக்கப்படும் உங்கள் வங்கிக் கிளையிலும் கேட்கலாம். மனம் விட்டுப் பேச யாராவது வேண்டுமென்றால், டெலி-மனஸ் {tm} இலவசம், இரவும் பகலும்.",
+  },
+  faq_what_nominee: {
+    hi: "नॉमिनी वह व्यक्ति है, जिसका नाम खाताधारक ने योजना में जुड़ते समय, पैसा पाने के लिए लिखवाया था। किसी का नाम न लिखा हो, तो क़ानूनी वारिस दावा कर सकते हैं। बैंक बता सकता है कि किसका नाम लिखा है।",
+    en: "The nominee is the person the account holder named, when joining the scheme, to receive the money. If no one was named, the legal heirs can claim. The bank can tell you who was named.",
+    ta: "நாமினி என்பவர், திட்டத்தில் சேரும்போது பணம் பெறுவதற்காகக் கணக்கு வைத்திருந்தவர் பெயர் குறிப்பிட்டவர். யாரும் குறிப்பிடப்படவில்லை என்றால், சட்டப்பூர்வ வாரிசுகள் கோரலாம். யார் பெயர் உள்ளது என்று வங்கி சொல்லும்.",
+  },
+  faq_what_passbook: {
+    hi: "पासबुक बैंक की वह छोटी किताब है, जिसमें खाते की एंट्री छपी होती हैं। मई और जून की एंट्री वाला पन्ना खोलिए, उसे अच्छी रोशनी में सीधा रखिए, और उसकी फ़ोटो लीजिए।",
+    en: "The passbook is the small book from the bank with the account's entries printed in it. Open the page with the May and June entries, lay it flat in good light, and take a photo of it.",
+    ta: "பாஸ்புக் என்பது கணக்கின் பதிவுகள் அச்சிடப்பட்ட வங்கியின் சிறிய புத்தகம். மே, ஜூன் பதிவுகள் உள்ள பக்கத்தைத் திறந்து, நல்ல வெளிச்சத்தில் தட்டையாக வைத்து, புகைப்படம் எடுங்கள்.",
+  },
+  faq_disability: {
+    hi: "सुरक्षा बीमा दुर्घटना से हुई कुछ स्थायी विकलांगता पर भी पैसा देता है: दोनों आँखें, या दोनों हाथ या दोनों पैर, या एक आँख और एक हाथ या पैर, पूरी तरह और हमेशा के लिए चले जाएँ, तो 2 लाख रुपये; एक आँख, या एक हाथ या पैर, तो 1 लाख। इससे कम चोट पर, और अस्पताल के ख़र्च पर, कुछ नहीं मिलता। यह पैसा बीमा वाले व्यक्ति के अपने बैंक खाते में आता है।",
+    en: "Suraksha Bima also pays for some permanent disabilities from an accident: 2 lakh rupees for the total loss of both eyes, or of the use of both hands or both feet, or of one eye and one hand or foot; 1 lakh for the loss of one eye, or of the use of one hand or foot. Smaller injuries are not paid, and nor are hospital bills. That money goes into the insured person's own bank account.",
+    ta: "விபத்தால் ஏற்படும் சில நிரந்தர ஊனத்துக்கும் சுரக்ஷா பீமா பணம் தரும்: இரண்டு கண்களும், அல்லது இரண்டு கைகள் அல்லது இரண்டு கால்களின் பயன்பாடும், அல்லது ஒரு கண்ணும் ஒரு கை அல்லது காலும் முழுமையாக, நிரந்தரமாக இழந்தால் 2 லட்சம் ரூபாய்; ஒரு கண், அல்லது ஒரு கை அல்லது காலின் பயன்பாடு இழந்தால் 1 லட்சம். இதைவிடச் சிறிய காயத்துக்கும், மருத்துவமனைச் செலவுக்கும் எதுவும் கிடைக்காது. அந்தப் பணம் காப்பீடு செய்தவரின் சொந்த வங்கிக் கணக்கில் வரும்.",
+  },
+  faq_missing: {
+    hi: "सुरक्षा बीमा के नियमों में लिखा है कि वह उसी मृत्यु पर पैसा देता है, जिसकी पुष्टि काग़ज़ों से हो। कृपया थाने में गुमशुदगी की रिपोर्ट लिखवाइए और उसकी कॉपी रखिए। जीवन ज्योति बीमा के लिए क्या चाहिए, यह बैंक बता देगा।",
+    en: "The Suraksha Bima rules say it pays only for a death that is confirmed by documents. Please report the missing person to the police and keep a copy of the report. The bank can tell you what Jeevan Jyoti Bima needs.",
+    ta: "ஆவணங்களால் உறுதிசெய்யப்பட்ட மரணத்துக்கு மட்டுமே சுரக்ஷா பீமா பணம் தரும் என்று அதன் விதிகள் சொல்கின்றன. காணாமல் போனவர் பற்றி காவல் நிலையத்தில் புகார் கொடுத்து, அதன் நகலை வைத்துக்கொள்ளுங்கள். ஜீவன் ஜோதி பீமாவுக்கு என்ன தேவை என்று வங்கி சொல்லும்.",
+  },
+  faq_post_office: {
+    hi: "डाकघर के बचत खाते से भी ये योजनाएँ ली जा सकती हैं, और दावा फ़ॉर्म बैंक और डाकघर दोनों के खातों के लिए है। फ़ॉर्म वहीं दीजिए, जहाँ खाता था।",
+    en: "These schemes can also be taken through a post office savings account, and the claim form is for bank and post office accounts alike. Hand it in where the account was.",
+    ta: "அஞ்சலக சேமிப்புக் கணக்கு மூலமும் இந்தத் திட்டங்களில் சேரலாம், கோரிக்கைப் படிவம் வங்கி, அஞ்சலகக் கணக்குகள் இரண்டுக்கும் உரியது. கணக்கு இருந்த இடத்திலேயே படிவத்தைக் கொடுங்கள்.",
+  },
+  faq_other_scheme: {
+    hi: "मैं सिर्फ़ दो योजनाओं में मदद करती हूँ: सुरक्षा बीमा और जीवन ज्योति बीमा, जो बैंक खाते के साथ होती हैं। {scheme} के लिए उसी दफ़्तर में पूछिए। इन दो का प्रीमियम खाते से अपने-आप कटता है, इसलिए इन्हें भी ज़रूर जाँच लीजिए।",
+    en: "I help with two schemes only: Suraksha Bima and Jeevan Jyoti Bima, which come with a bank account. For {scheme}, please ask that office. The premium for these two is taken from the account automatically, so it is worth checking them as well.",
+    ta: "நான் இரண்டு திட்டங்களுக்கு மட்டுமே உதவுகிறேன்: வங்கிக் கணக்குடன் வரும் சுரக்ஷா பீமா, ஜீவன் ஜோதி பீமா. {scheme} பற்றி அந்த அலுவலகத்தில் கேளுங்கள். இந்த இரண்டின் பிரீமியம் கணக்கிலிருந்து தானாகப் பிடிக்கப்படுவதால், இவற்றையும் சரிபார்ப்பது நல்லது.",
+  },
+
+  // ---------------- Off-script ----------------
+  hear_you: {
+    hi: "जी, मैं आपको सुन पा रही हूँ।",
+    en: "Yes, I can hear you.",
+    ta: "ஆம், நீங்கள் பேசுவது எனக்குக் கேட்கிறது.",
+  },
+  distress: {
+    hi: "मुझे बहुत दुख है। यह बहुत भारी समय है, और कोई जल्दी नहीं है। आज ही पूरा करना ज़रूरी नहीं। किसी से बात करने से मन हल्का हो, तो टेली-मानस को {tm} पर फ़ोन कर सकते हैं। यह सरकार की मुफ़्त हेल्पलाइन है, जो दिन-रात चलती है। जब मन हो, हम यहीं से आगे बढ़ेंगे।",
+    en: "I am so sorry. This is a very heavy time, and there is no hurry at all. You don't have to finish today. If it would help to talk to someone, Tele-MANAS is the government's free helpline, on {tm}, day and night. Whenever you are ready, we will continue from here.",
+    ta: "மிகவும் வருந்துகிறேன். இது மிகவும் கடினமான நேரம், அவசரம் எதுவும் இல்லை. இன்றே முடிக்க வேண்டியதில்லை. யாரிடமாவது பேசினால் ஆறுதலாக இருக்கும் என்றால், டெலி-மனஸ் {tm} அரசின் இலவச உதவி எண், இரவும் பகலும் இயங்கும். நீங்கள் தயாரானதும், இங்கிருந்தே தொடர்வோம்.",
+  },
+  self_harm: {
+    hi: "आपने मुझे बताया, यह अच्छा किया। आपको यह अकेले नहीं सहना है। कृपया अभी टेली-मानस को {tm} पर फ़ोन कीजिए। यह सरकार की मुफ़्त मानसिक स्वास्थ्य हेल्पलाइन है, जो दिन-रात चलती है। अगर अभी ख़तरा है, तो पास के अस्पताल जाइए, या पास के किसी व्यक्ति को बताइए। फ़ॉर्म रुक सकता है। जब आप चाहें, मैं यहीं हूँ।",
+    en: "Thank you for telling me. You don't have to carry this alone. Please call Tele-MANAS now, on {tm}. It is the government's free mental health helpline, open day and night. If you are in danger right now, go to the nearest hospital, or tell someone near you. The form can wait. I am here whenever you want.",
+    ta: "என்னிடம் சொன்னதற்கு நன்றி. இதை நீங்கள் தனியாகத் தாங்க வேண்டியதில்லை. தயவுசெய்து இப்போதே டெலி-மனஸ் {tm} என்ற எண்ணை அழையுங்கள். இது அரசின் இலவச மனநல உதவி எண், இரவும் பகலும் இயங்கும். இப்போதே ஆபத்து இருந்தால், அருகிலுள்ள மருத்துவமனைக்குச் செல்லுங்கள், அல்லது அருகில் உள்ள ஒருவரிடம் சொல்லுங்கள். படிவம் காத்திருக்கலாம். நீங்கள் விரும்பும்போது நான் இங்கே இருக்கிறேன்.",
+  },
+  suicide_care: {
+    hi: "ऐसे दुख में किसी से बात करना मदद कर सकता है। टेली-मानस, सरकार की मुफ़्त हेल्पलाइन, {tm} पर दिन-रात उपलब्ध है।",
+    en: "After a loss like this, talking to someone can help. Tele-MANAS, the government's free helpline, is on {tm}, day and night.",
+    ta: "இப்படிப்பட்ட இழப்புக்குப் பிறகு, யாரிடமாவது பேசுவது உதவலாம். அரசின் இலவச உதவி எண் டெலி-மனஸ் {tm}, இரவும் பகலும் இயங்கும்.",
+  },
+  frustrated: {
+    hi: "माफ़ कीजिए, ग़लती मेरी है। आप जवाब टाइप भी कर सकते हैं, या थोड़े शब्दों में बोलिए।",
+    en: "I'm sorry, that's my fault. You can also type the answer, or say it in a few words.",
+    ta: "மன்னிக்கவும், தவறு என்னுடையது. பதிலைத் தட்டச்சும் செய்யலாம், அல்லது சில வார்த்தைகளில் சொல்லுங்கள்.",
+  },
+  restart_confirm: {
+    hi: "क्या शुरू से फिर करें? अब तक जो बताया है, वह मिट जाएगा। हाँ या नहीं बोलिए।",
+    en: "Start again from the beginning? What you have told me so far will be cleared. Please say yes or no.",
+    ta: "முதலிலிருந்து மீண்டும் தொடங்கலாமா? இதுவரை சொன்னது அழிக்கப்படும். ஆம் அல்லது இல்லை என்று சொல்லுங்கள்.",
+  },
+  restart_done: {
+    hi: "ठीक है, शुरू से करते हैं।",
+    en: "Alright, let's start again.",
+    ta: "சரி, முதலிலிருந்து தொடங்குவோம்.",
+  },
+  restart_kept: {
+    hi: "ठीक है, जो लिखा है वह रहने देते हैं।",
+    en: "Alright, I'll keep what we have.",
+    ta: "சரி, இதுவரை எழுதியதை வைத்துக்கொள்கிறேன்.",
+  },
+  who_need: {
+    hi: "मुझे बहुत दुख है। आपने जो बताया, वह मैंने लिख लिया है। बस इतना बताइए, किसका देहांत हुआ? जैसे, मेरे पति, मेरे पिताजी।",
+    en: "I am so sorry. I have noted what you told me. Just tell me who it was: for example, my husband, my father.",
+    ta: "மிகவும் வருந்துகிறேன். நீங்கள் சொன்னதைக் குறித்துக்கொண்டேன். யார் என்று மட்டும் சொல்லுங்கள்: உதாரணமாக, என் கணவர், என் அப்பா.",
+  },
+  who_was_name: {
+    hi: "मुझे बहुत दुख है। {name} आपके क्या लगते थे? जैसे, मेरे पति, मेरे पिताजी।",
+    en: "I am so sorry. Who was {name} to you? For example, my husband, my father.",
+    ta: "மிகவும் வருந்துகிறேன். {name} உங்களுக்கு என்ன உறவு? உதாரணமாக, என் கணவர், என் அப்பா.",
+  },
+  multi_death: {
+    hi: "मुझे बहुत, बहुत दुख है। हर व्यक्ति का दावा अलग फ़ॉर्म पर होता है, इसलिए एक-एक करके भरते हैं, पहले {n} का। यह पूरा होने पर, अगले के लिए नया दावा शुरू कीजिए।",
+    en: "I am so very sorry. Each person's claim is a separate form, so let's do one at a time, starting with {n}. When this one is done, start a new claim for the next.",
+    ta: "மிக மிக வருந்துகிறேன். ஒவ்வொருவரின் கோரிக்கையும் தனிப் படிவம், எனவே ஒவ்வொன்றாக நிரப்புவோம், முதலில் {n}. இது முடிந்ததும், அடுத்தவருக்குப் புதிய கோரிக்கையைத் தொடங்குங்கள்.",
+  },
+  alive_note: {
+    hi: "मुझे बहुत दुख है, उम्मीद है वे जल्दी ठीक हो जाएँ। मैं मृत्यु के बाद का दावा फ़ॉर्म भरती हूँ, इसलिए अभी भरने को कोई फ़ॉर्म नहीं है।",
+    en: "I am so sorry, and I hope they get well soon. I fill the claim form after a death, so there is no form to fill for this now.",
+    ta: "மிகவும் வருந்துகிறேன், அவர் விரைவில் குணமடைய வேண்டுகிறேன். மரணத்துக்குப் பிறகான கோரிக்கைப் படிவத்தை நான் நிரப்புகிறேன், எனவே இப்போது நிரப்ப எந்தப் படிவமும் இல்லை.",
+  },
+  missing_note: {
+    hi: "मुझे बहुत दुख है। उम्मीद है वे जल्दी मिल जाएँ।",
+    en: "I am so sorry. I hope they are found soon.",
+    ta: "மிகவும் வருந்துகிறேன். அவர் விரைவில் கிடைக்க வேண்டுகிறேன்.",
+  },
+  offramp_misheard: {
+    hi: "अगर मैं ग़लत समझी हूँ, और किसी का देहांत हुआ है, तो बताइए किसका।",
+    en: "If I have misunderstood, and someone has passed away, please tell me who.",
+    ta: "நான் தவறாகப் புரிந்துகொண்டிருந்தால், யாராவது இறந்திருந்தால், யார் என்று சொல்லுங்கள்.",
+  },
   later_ok: {
     hi: "ज़रूर, कोई जल्दी नहीं। जब मन हो, माइक दबाकर बोलिए, हम यहीं से आगे बढ़ेंगे।",
     en: "Of course, there is no hurry. Whenever you are ready, press the mic and we will continue from here.",
     ta: "நிச்சயமாக, அவசரம் இல்லை. நீங்கள் தயாரானதும் மைக்கை அழுத்திப் பேசுங்கள், இங்கிருந்தே தொடர்வோம்.",
   },
   date_heard: { hi: "{date}, लिख लिया।", en: "{date}, noted.", ta: "{date}, குறித்துக்கொண்டேன்." },
+  date_future: {
+    hi: "मैंने {date} सुना, वह तारीख़ अभी आई नहीं है। जिस दिन यह हुआ, वह तारीख़ बताइए। मृत्यु प्रमाण पत्र पर लिखी होती है।",
+    en: "I heard {date}, and that date has not come yet. Please tell me the date it happened; it is written on the death certificate.",
+    ta: "நான் {date} என்று கேட்டேன், அந்தத் தேதி இன்னும் வரவில்லை. இது நடந்த தேதியைச் சொல்லுங்கள், இறப்புச் சான்றிதழில் எழுதியிருக்கும்.",
+  },
+  accident_when_unknown: {
+    hi: "कोई बात नहीं। फ़ॉर्म पर हादसे की तारीख़ खाली छोड़ देंगे, वह बैंक में भरी जा सकती है।",
+    en: "That's alright. I'll leave the accident date blank on the form; it can be filled in at the bank.",
+    ta: "பரவாயில்லை. படிவத்தில் விபத்துத் தேதியைக் காலியாக விடுகிறேன், அதை வங்கியில் நிரப்பலாம்.",
+  },
+  cause_poison: {
+    hi: "बहुत दुख हुआ। क्या पता है कि ज़हर कैसे लगा: किसी हादसे से, जैसे खेत में दवा छिड़कते समय, या किसी और तरह? पता न हो तो बोलिए, पता नहीं। पोस्टमार्टम रिपोर्ट में लिखा होगा।",
+    en: "I'm so sorry. Do you know how the poison was taken: by accident, for example while spraying in the field, or some other way? If you don't know, just say so; the post-mortem report will say.",
+    ta: "மிகவும் வருந்துகிறேன். விஷம் எப்படி உடலில் சேர்ந்தது என்று தெரியுமா: விபத்தாகவா, உதாரணமாக வயலில் மருந்து தெளிக்கும்போது, அல்லது வேறு விதமாகவா? தெரியாவிட்டால் சொல்லுங்கள்; பிரேதப் பரிசோதனை அறிக்கையில் இருக்கும்.",
+  },
   date_need_exact: {
     hi: "फ़ॉर्म पर ठीक तारीख़ लिखनी होती है। मृत्यु प्रमाण पत्र हो, तो उस पर लिखी तारीख़ बता दीजिए।",
     en: "The form needs the exact date. If you have the death certificate, the date is written on it.",
@@ -481,6 +739,12 @@ export const COPY = {
     en: "Got the passbook. I'm checking the premium entries.",
     ta: "பாஸ்புக் கிடைத்தது. பிரீமியம் பதிவுகளைப் பார்க்கிறேன்.",
   },
+  passbook_kept: {
+    hi: "पासबुक मिल गई, धन्यवाद। दो-एक बातें और पूछकर, उसमें प्रीमियम की एंट्री देखती हूँ।",
+    en: "Got the passbook, thank you. I'll check its premium entries once I've asked a couple more things.",
+    ta: "பாஸ்புக் கிடைத்தது, நன்றி. இன்னும் ஓரிரு விவரங்கள் கேட்டுவிட்டு, அதில் பிரீமியம் பதிவுகளைப் பார்க்கிறேன்.",
+  },
+  that_scheme: { hi: "उस योजना", en: "that scheme", ta: "அந்தத் திட்டம்" },
   name_from_passbook: {
     hi: "नाम की स्पेलिंग पासबुक से ली है, ताकि बैंक के रिकॉर्ड से मेल खाए।",
     en: "I've used the name spelling from the passbook, so it matches the bank's record.",
@@ -660,6 +924,11 @@ export const COPY = {
 
 export type CopyKey = keyof typeof COPY;
 
+/** True if the line has a {name} slot, in English (every language has the same slots). */
+export function uses(key: CopyKey, name: string): boolean {
+  return COPY[key].en.includes(`{${name}}`);
+}
+
 export function say(lang: Lang, key: CopyKey, vars: Vars = {}): string {
   const tpl = COPY[key][lang] ?? COPY[key].en;
   return tpl.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ""));
@@ -675,7 +944,10 @@ export const CAUSE_SPOKEN: Record<string, Entry> = {
   fall: { hi: "ऊँचाई से गिरने", en: "a fall", ta: "உயரத்திலிருந்து விழுந்தது" },
   animal_attack: { hi: "जानवर के हमले", en: "an animal attack", ta: "விலங்குத் தாக்குதல்" },
   lightning: { hi: "बिजली गिरने", en: "a lightning strike", ta: "மின்னல் தாக்கியது" },
+  natural_calamity: { hi: "प्राकृतिक आपदा", en: "a natural disaster", ta: "இயற்கைப் பேரிடர்" },
+  murder: { hi: "हत्या", en: "a murder", ta: "கொலை" },
   other_accident: { hi: "दुर्घटना", en: "an accident", ta: "விபத்து" },
+  suicide: { hi: "आत्महत्या", en: "suicide", ta: "தற்கொலை" },
   illness: { hi: "बीमारी", en: "illness", ta: "உடல்நலக் குறைவு" },
   // Old age / natural death: still cause "illness" for the rules, said the way the family said it.
   natural: { hi: "स्वाभाविक कारणों", en: "natural causes", ta: "இயற்கை மரணம்" },
@@ -701,6 +973,11 @@ export const DOC_SPOKEN: Record<string, Entry> = {
   legal_heir_certificate: { hi: "वारिस प्रमाण पत्र", en: "legal heir certificate", ta: "வாரிசுச் சான்றிதழ்" },
   aadhaar_pan: { hi: "आधार और पैन", en: "Aadhaar and PAN", ta: "ஆதார், பான்" },
 };
+
+/** "14416" read one digit at a time, the way a helpline number is said. */
+export function digitsSpoken(digits: string, lang: Lang): string {
+  return [...digits].map((d) => DIGIT_WORDS[lang][Number(d)] ?? d).join(" ");
+}
 
 const DIGIT_WORDS: Record<Lang, string[]> = {
   hi: ["शून्य", "एक", "दो", "तीन", "चार", "पाँच", "छह", "सात", "आठ", "नौ"],
@@ -755,6 +1032,31 @@ const BANK_SPOKEN: Record<string, Partial<Record<Lang, string>>> = {
 };
 
 /** A bank's name as it would be said in the conversation language; the form keeps the English name. */
+/**
+ * Said on the second miss at a question, after asking it again: one answer in the shape the parser
+ * reads, so the family hears what kind of answer fits. Keyed by dialogue step. The mobile number is the
+ * usual placeholder, not anyone's.
+ */
+export const RETRY_EXAMPLE: Record<string, Record<Lang, string>> = {
+  who: { hi: "मेरे पति का देहांत हुआ", en: "my husband passed away", ta: "என் கணவர் இறந்துவிட்டார்" },
+  name: { hi: "उनका नाम रमेश कुमार था", en: "his name was Ramesh Kumar", ta: "அவர் பெயர் ரமேஷ் குமார்" },
+  deathDate: { hi: "बीस नवंबर", en: "20 November", ta: "நவம்பர் 20" },
+  cause: { hi: "सड़क दुर्घटना में, या बीमारी से", en: "in a road accident, or from an illness", ta: "சாலை விபத்தில், அல்லது நோயால்" },
+  accidentWhen: { hi: "उसी दिन, शाम सात बजे", en: "the same day, at 7 in the evening", ta: "அதே நாள், மாலை 7 மணி" },
+  accidentTime: { hi: "शाम सात बजे", en: "7 in the evening", ta: "மாலை 7 மணி" },
+  age: { hi: "लगभग पैंतालीस साल", en: "about 45", ta: "சுமார் 45 வயது" },
+  address: { hi: "गाँव मोहनपुर, ज़िला समस्तीपुर, बिहार", en: "village Mohanpur, district Samastipur, Bihar", ta: "திருமங்கலம், மதுரை மாவட்டம், தமிழ்நாடு" },
+  pin: { hi: "आठ चार आठ एक शून्य एक", en: "8 4 8 1 0 1", ta: "6 2 5 0 0 1" },
+  claimantRole: { hi: "हाँ, मैं ही नॉमिनी हूँ", en: "yes, I am the nominee", ta: "ஆம், நான்தான் நாமினி" },
+  claimantName: { hi: "मेरा नाम सुनीता देवी है", en: "my name is Sunita Devi", ta: "என் பெயர் செல்வி" },
+  claimantAge: { hi: "बयालीस साल", en: "42", ta: "42 வயது" },
+  mobile: { hi: "नौ आठ सात छह पाँच, चार तीन दो एक शून्य", en: "9 8 7 6 5, 4 3 2 1 0", ta: "9 8 7 6 5, 4 3 2 1 0" },
+  payeeAccount: { hi: "उसी शाखा में, खाता नंबर तीन आठ चार सात...", en: "the same branch, account number 3 8 4 7...", ta: "அதே கிளை, கணக்கு எண் 3 8 4 7..." },
+  payeeBank: { hi: "स्टेट बैंक", en: "State Bank of India", ta: "இந்தியன் வங்கி" },
+  kyc: { hi: "आधार कार्ड", en: "Aadhaar card", ta: "ஆதார் அட்டை" },
+  docs: { hi: "मृत्यु प्रमाण पत्र है, एफआईआर नहीं है", en: "I have the death certificate, not the FIR", ta: "இறப்புச் சான்றிதழ் இருக்கு, FIR இல்லை" },
+};
+
 export function bankSpoken(bank: string, lang: Lang): string {
   return BANK_SPOKEN[bank]?.[lang] ?? bank;
 }

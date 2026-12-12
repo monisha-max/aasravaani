@@ -357,3 +357,47 @@ describe("language and passbook mid-chat", () => {
     expect(examplePassbook({ lang: "hi", flow: "claim" }).holderName).toMatch(/RAMESH/);
   });
 });
+
+describe("off-script lines in the chat", () => {
+  it("self-harm at the menu: the care line and a tap-to-call Tele-MANAS card", () => {
+    const rs = play("en", ["I don't want to live anymore"]);
+    expect(said(last(rs))).toContain("14416");
+    expect(card(rs, "helpline")).toMatchObject({ kind: "helpline", line: "telemanas" });
+  });
+
+  it("the card sits right after the line that names the number", () => {
+    const r = last(play("hi", ["मैं मर जाना चाहती हूँ"]));
+    const c = r.cards.find((x) => x.kind === "helpline") as Extract<ChatCard, { kind: "helpline" }>;
+    expect(r.say[c.after - 1].text).toContain("14416");
+  });
+
+  it("'can you hear me' is answered, and the menu stays", () => {
+    const r = last(play("en", ["can you hear me?"]));
+    expect(said(r)).toContain("I can hear you");
+  });
+
+  it("'switch to Tamil' switches the chat", () => {
+    const r = last(play("en", ["switch to Tamil"]));
+    expect(r.state.lang).toBe("ta");
+  });
+
+  it("inside a claim, the claim's own care handling runs, with its card", () => {
+    const rs = play("en", ["claim", "my husband Ramesh died on 10 November in a road accident", "I can't do this anymore"]);
+    expect(said(last(rs))).toContain("no hurry");
+    expect(last(rs).cards.some((c) => c.kind === "helpline" && c.line === "telemanas")).toBe(true);
+  });
+});
+
+describe("a correction after the papers", () => {
+  it("is taken, says the form changed, and keeps the share and menu chips", () => {
+    const d = chatDemoById("sunita")!;
+    const rs = play(d.lang, d.lines, d.passbook);
+    const end = last(rs);
+    const before = end.state.claim?.claim.deathDate;
+    expect(before).toBeTruthy();
+    const r = chatTurn(end.state, d.lang === "hi" ? "नहीं, तारीख 21 नवंबर थी" : "no, the date was 21 November", opts);
+    expect(r.claim?.events.some((e) => e.type === "updated" || e.type === "verdict")).toBe(true);
+    expect(r.state.claim?.claim.deathDate).not.toBe(before);
+    expect(r.quick.map((q) => q.send)).toEqual(expect.arrayContaining(["@share", "@menu"]));
+  });
+});

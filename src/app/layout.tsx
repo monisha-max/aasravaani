@@ -11,6 +11,7 @@ import "@fontsource/noto-sans-tamil/700.css";
 import "@fontsource/doto/700.css";
 import "@fontsource/tiro-tamil/400.css";
 import "./globals.css";
+import { Offline } from "@/components/Offline";
 
 export const metadata: Metadata = {
   title: "AasraVaani: say it, and the claim form fills itself",
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to the conversation
         </a>
         {children}
+        <Offline />
       </body>
     </html>
   );

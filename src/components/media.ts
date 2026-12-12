@@ -61,6 +61,7 @@ export async function downloadJoinForm(
     preparedOn: formatIndian(opts.today),
     coverTo: formatIndian(opts.coverTo),
     lienNote: opts.lien,
+    state: join.state,
   });
   saveFile(bytes, "application/pdf", `${scheme}-joining-${slug(join.name ?? "")}.pdf`);
 }

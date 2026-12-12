@@ -39,6 +39,7 @@ export const SCHEME_INFO = {
     entryAge: [18, 70] as const,
     formUrl: "https://jansuraksha.gov.in/Files/PMSBY/English/ClaimForm.pdf",
     rulesUrl: "https://jansuraksha.gov.in/Files/PMSBY/English/Rules.pdf",
+    faqUrl: "https://jansuraksha.gov.in/Files/PMSBY/English/FAQ.pdf",
   },
   PMJJBY: {
     name: "Pradhan Mantri Jeevan Jyoti Bima Yojana",
@@ -52,6 +53,7 @@ export const SCHEME_INFO = {
     entryAge: [18, 50] as const,
     formUrl: "https://jansuraksha.gov.in/Files/PMJJBY/English/ClaimForm.pdf",
     rulesUrl: "https://jansuraksha.gov.in/Files/PMJJBY/English/Rules.pdf",
+    faqUrl: "https://jansuraksha.gov.in/Files/PMJJBY/English/FAQ.pdf",
   },
 } as const;
 
@@ -438,6 +440,15 @@ export function decidePMSBY({ claim, passbook, dob }: DecideInput): SchemeDecisi
   if (!claim.cause || claim.cause === "unknown") {
     return { scheme: "PMSBY", verdict: "need_info", amount, cover: null, reasons: [{ code: "cause_needed", text: "We need to know how the death happened. PMSBY pays only for accidental death." }] };
   }
+  if (claim.cause === "suicide") {
+    return {
+      scheme: "PMSBY",
+      verdict: "not_payable",
+      amount,
+      cover: null,
+      reasons: [{ code: "suicide_excluded", text: 'PMSBY does not pay for suicide. Its FAQ (Q14) says: "While death due to suicide is not covered, that from murder is covered."', source: SCHEME_INFO.PMSBY.faqUrl }],
+    };
+  }
   if (!isAccident(claim.cause)) {
     return {
       scheme: "PMSBY",
@@ -448,15 +459,21 @@ export function decidePMSBY({ claim, passbook, dob }: DecideInput): SchemeDecisi
     };
   }
   reasons.push({ code: "accident", text: "Accidental death is covered by PMSBY." });
+  if (claim.cause === "murder") {
+    reasons.push({ code: "murder_covered", text: 'PMSBY covers murder (FAQ Q14: "that from murder is covered"). A death involving a crime must be reported to the police, so the FIR is needed (FAQ Q22).', source: SCHEME_INFO.PMSBY.faqUrl });
+  }
+  if (claim.cause === "natural_calamity") {
+    reasons.push({ code: "calamity_covered", text: 'PMSBY FAQ Q14: "Natural calamities being in the nature of accidents, any death ... resulting from such natural calamities is also covered under PMSBY."', source: SCHEME_INFO.PMSBY.faqUrl });
+  }
 
   const event = claim.accidentDate ?? claim.deathDate;
   if (!event) {
     return { scheme: "PMSBY", verdict: "need_info", amount, cover: null, reasons: [...reasons, { code: "date_needed", text: "We need the date of the accident." }] };
   }
 
-  const ageReason = ageCheck("PMSBY", dob ?? null, claim.deceasedAge, event);
-  if (ageReason) {
-    return { scheme: "PMSBY", verdict: "not_payable", amount, cover: null, reasons: [...reasons, ageReason] };
+  const age = ageCheck("PMSBY", dob ?? null, claim.deceasedAge, event);
+  if (age?.ruledOut) {
+    return { scheme: "PMSBY", verdict: "not_payable", amount, cover: null, reasons: [...reasons, age.reason] };
   }
 
   if (!passbook) {
@@ -464,7 +481,19 @@ export function decidePMSBY({ claim, passbook, dob }: DecideInput): SchemeDecisi
   }
 
   const cover = checkCover(passbook, "PMSBY", event);
-  return { scheme: "PMSBY", amount, cover, ...coverToVerdict(cover, reasons) };
+  const out: SchemeDecision = { scheme: "PMSBY", amount, cover, ...coverToVerdict(cover, reasons) };
+  // Rules, termination (4): after a returned auto-debit "the risk cover will be suspended and
+  // reinstatement of risk cover will be at the sole discretion of Insurance Company".
+  const back = reinstatedAfterReturn(cover);
+  if (back && out.verdict === "eligible") {
+    out.verdict = "check_with_bank";
+    out.reasons.push({
+      code: "reinstated_discretion",
+      text: `The renewal auto-debit was returned on ${back.returned.date} and the premium was taken later, on ${back.paid.date}. PMSBY Rules say reinstatement after a lapse "will be at the sole discretion of Insurance Company", so ask the bank whether the cover was reinstated.`,
+      source: SCHEME_INFO.PMSBY.rulesUrl,
+    });
+  }
+  return withAgeBoundary(out, age);
 }
 
 /**
@@ -479,12 +508,19 @@ export function decidePMJJBY({ claim, passbook, dob }: DecideInput): SchemeDecis
     return { scheme: "PMJJBY", verdict: "need_info", amount, cover: null, reasons: [{ code: "date_needed", text: "We need the date of death." }] };
   }
 
-  const ageReason = ageCheck("PMJJBY", dob ?? null, claim.deceasedAge, death);
-  if (ageReason) {
-    return { scheme: "PMJJBY", verdict: "not_payable", amount, cover: null, reasons: [ageReason] };
+  const age = ageCheck("PMJJBY", dob ?? null, claim.deceasedAge, death);
+  if (age?.ruledOut) {
+    return { scheme: "PMJJBY", verdict: "not_payable", amount, cover: null, reasons: [age.reason] };
   }
 
   reasons.push({ code: "any_cause", text: "PMJJBY pays Rs 2 lakh on death from any cause.", source: SCHEME_INFO.PMJJBY.rulesUrl });
+  if (claim.cause === "suicide" || claim.cause === "murder" || claim.cause === "natural_calamity") {
+    reasons.push({
+      code: "any_cause_named",
+      text: 'PMJJBY FAQ Q17, on natural calamities, suicide and murder: "All these events are covered as PMJJBY covers death due to any reason."',
+      source: SCHEME_INFO.PMJJBY.faqUrl,
+    });
+  }
 
   if (!passbook) {
     return { scheme: "PMJJBY", verdict: "need_info", amount, cover: null, reasons: [...reasons, { code: "passbook_needed", text: "A photo of the deceased's passbook lets us check whether the PMJJBY premium was paid." }] };
@@ -498,10 +534,34 @@ export function decidePMJJBY({ claim, passbook, dob }: DecideInput): SchemeDecis
   let lien: SchemeDecision["lien"];
   if (isCoverOn(cover.status) && cover.coverFrom) {
     const enrolledOn = continuousEnrolmentStart(cover);
-    const within = daysBetween(enrolledOn, death) < PMJJBY_LIEN_DAYS;
+    const days = daysBetween(enrolledOn, death);
+    const within = days < PMJJBY_LIEN_DAYS;
     const afterJune2021 = cmp(enrolledOn, "2021-06-01") >= 0;
     const applies = within && afterJune2021;
     lien = { days: PMJJBY_LIEN_DAYS, enrolledOn, applies };
+    const notAccident = !!claim.cause && claim.cause !== "unknown" && !isAccident(claim.cause);
+    // "Within 30 days" does not say whether the debit day is day 0 or day 1, and the passbook shows the
+    // debit, not the enrolment. A non-accidental death a day either side of the line goes to the bank.
+    if (afterJune2021 && notAccident && Math.abs(days - PMJJBY_LIEN_DAYS) <= 1) {
+      return withAgeBoundary(
+        {
+          scheme: "PMJJBY",
+          verdict: "check_with_bank",
+          amount,
+          cover,
+          lien,
+          reasons: [
+            ...base.reasons,
+            {
+              code: "lien_boundary",
+              text: `Death came ${days} days after the premium that began this cover (${enrolledOn}), right at the 30-day line, and the form does not say how the days are counted. Ask the bank for the enrolment date on its record.`,
+              source: SCHEME_INFO.PMJJBY.formUrl,
+            },
+          ],
+        },
+        age,
+      );
+    }
     if (applies) {
       if (claim.cause && isAccident(claim.cause)) {
         base.reasons.push({
@@ -531,7 +591,23 @@ export function decidePMJJBY({ claim, passbook, dob }: DecideInput): SchemeDecis
     }
   }
 
-  return { scheme: "PMJJBY", amount, cover, lien, ...base };
+  return withAgeBoundary({ scheme: "PMJJBY", amount, cover, lien, ...base }, age);
+}
+
+/**
+ * A renewal auto-debit that came back, followed by a later premium in the same cover year: a lapse
+ * and a reinstatement, not a renewal. PMJJBY treats that cover "as fresh" with the 30-day lien again
+ * (Rules 9(4)); for PMSBY, reinstatement is at the insurer's discretion.
+ */
+function reinstatedAfterReturn(cover: CoverCheck): { returned: Txn; paid: Txn } | null {
+  const paid = cover.debit?.txn;
+  if (!paid || !isCoverOn(cover.status) || cmp(paid.date, cover.coverYear.start) <= 0) return null;
+  const other: Scheme = cover.scheme === "PMSBY" ? "PMJJBY" : "PMSBY";
+  const returned = cover.failedDebits
+    .filter((t) => cmp(t.date, addDays(cover.coverYear.start, -60)) >= 0 && cmp(t.date, paid.date) < 0)
+    .filter((t) => namesScheme(t.narration, cover.scheme) || !namesScheme(t.narration, other))
+    .pop();
+  return returned ? { returned, paid } : null;
 }
 
 function coverToVerdict(cover: CoverCheck, reasons: Reason[]): { verdict: Verdict; reasons: Reason[] } {
@@ -551,16 +627,16 @@ function coverToVerdict(cover: CoverCheck, reasons: Reason[]): { verdict: Verdic
           cover.missed?.enough
             ? {
                 code: "bank_to_explain",
-                text: "The account held enough for the premium, yet it was not taken. Ask the branch to explain in writing why, and whether the account holder was told. In some cases like this, consumer commissions have held the bank responsible.",
+                text: "The account held enough for the premium, yet it was not taken. Ask the branch to explain in writing why, and whether the account holder was told.",
               }
             : { code: "ask_if_told", text: "Ask the branch in writing whether the account holder was told that the premium had not been taken." },
-          { code: "ask_bank", text: "If another account or a later passbook page shows the premium, the answer changes. The bank's enrolment record is final." },
+          { code: "ask_bank", text: "If another account or a later passbook page shows the premium, the answer changes. The bank holds the enrolment record, so ask it to check." },
         ],
       };
     case "not_found":
       return {
         verdict: "unlikely",
-        reasons: [...reasons, { code: "not_found", text: `${cover.explanation} They may have been enrolled through another account; one call to the bank or the helpline can confirm.` }],
+        reasons: [...reasons, { code: "not_found", text: `${cover.explanation} They may have been enrolled through another account; one call to the bank or the Jan Suraksha toll-free line for the state can confirm.` }],
       };
     case "no_evidence":
       return {
@@ -572,6 +648,8 @@ function coverToVerdict(cover: CoverCheck, reasons: Reason[]): { verdict: Verdic
 
 /** Walks back through yearly premiums with no missing cover year. Returns the date the run began. */
 function continuousEnrolmentStart(cover: CoverCheck): ISODate {
+  const back = reinstatedAfterReturn(cover);
+  if (back) return back.paid.date;
   const years = new Map<string, ISODate>();
   for (const d of cover.history) {
     const cy = coverYearPaidBy(d.txn.date, cover.scheme, d.amount);
@@ -591,18 +669,63 @@ function continuousEnrolmentStart(cover: CoverCheck): ISODate {
   return start;
 }
 
-function ageCheck(scheme: Scheme, dob: ISODate | null, statedAge: number | null, on: ISODate): Reason | null {
+interface AgeFinding {
+  reason: Reason;
+  /** true: the rules exclude the claim. false: the age is at the line, so the bank's record decides. */
+  ruledOut: boolean;
+}
+
+/**
+ * The age caps, and the entry age. An age told to us is a guess and "age nearer birthday" moves the
+ * line by half a year, so an age at the cap (or one past it, when nobody has the date of birth) is
+ * sent to the bank rather than ruled out. PMJJBY's "On attaining age 55 years ... subject to annual
+ * renewal up to that date" is also open to more than one reading at the line.
+ */
+function ageCheck(scheme: Scheme, dob: ISODate | null, statedAge: number | null, on: ISODate): AgeFinding | null {
   const cap = SCHEME_INFO[scheme].coverEndsAtAge;
+  const minAge = SCHEME_INFO[scheme].entryAge[0];
   const age = dob ? ageNearerBirthday(dob, on) : statedAge;
   if (age == null) return null;
+  const told = dob ? "" : ", as told to us";
+  if (age < minAge) {
+    return {
+      ruledOut: true,
+      reason: {
+        code: "age_below_entry",
+        text: `${scheme} enrols only people aged ${minAge} and over. The age we have is ${age}${told}. If that age is wrong, the bank's KYC record decides.`,
+        source: SCHEME_INFO[scheme].rulesUrl,
+      },
+    };
+  }
+  // Families give age in completed years; the rules count age nearer birthday. Someone told as one
+  // year under the cap may already be at it by that count, so the bank's date of birth decides.
+  if (!dob && age === cap - 1) {
+    return {
+      ruledOut: false,
+      reason: {
+        code: "age_boundary",
+        text: `${scheme} cover ends on attaining age ${cap}, counted as age nearer birthday. The age we have is ${age}${told}; at ${age} a person can already count as ${cap}, so the bank's record of the date of birth decides.`,
+        source: SCHEME_INFO[scheme].rulesUrl,
+      },
+    };
+  }
   if (age >= cap) {
     return {
-      code: "age_cap",
-      text: `${scheme} cover ends at age ${cap} (age nearer birthday). The age we have is ${age}${dob ? "" : ", as told to us"}. If that age is wrong, the bank's KYC record decides.`,
-      source: SCHEME_INFO[scheme].rulesUrl,
+      ruledOut: true,
+      reason: {
+        code: "age_cap",
+        text: `${scheme} cover ends at age ${cap} (age nearer birthday). The age we have is ${age}${told}. If that age is wrong, the bank's KYC record decides.`,
+        source: SCHEME_INFO[scheme].rulesUrl,
+      },
     };
   }
   return null;
+}
+
+/** An age at the cap never makes a claim "eligible": it becomes a question for the bank. */
+function withAgeBoundary(d: SchemeDecision, age: AgeFinding | null): SchemeDecision {
+  if (!age || age.ruledOut) return d;
+  return { ...d, verdict: d.verdict === "eligible" ? "check_with_bank" : d.verdict, reasons: [...d.reasons, age.reason] };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -863,16 +986,25 @@ export function assess(input: DecideInput, today: ISODate): Assessment {
 
   const death = input.claim.deathDate;
   const daysSinceDeath = death ? daysBetween(death, today) : null;
-  const lateNote =
-    daysSinceDeath != null && daysSinceDeath > 30
-      ? `It has been ${daysSinceDeath} days. The form asks for submission "preferably within 30 days". That is a preference, not a cut-off, so still file. Ask the bank to note the reason for the delay.`
-      : null;
+  // PMSBY's form counts its 30 days from "the occurrence of the accident", PMJJBY's from the death.
+  const accident = input.claim.accidentDate ?? death;
+  const daysSinceAccident = accident ? daysBetween(accident, today) : null;
+  const pmsbyInPlay = decisions.some((d) => d.scheme === "PMSBY" && d.verdict !== "not_payable");
+  const lateBy =
+    pmsbyInPlay && daysSinceAccident != null && daysSinceAccident > 30
+      ? { days: daysSinceAccident, since: "the accident" }
+      : daysSinceDeath != null && daysSinceDeath > 30
+        ? { days: daysSinceDeath, since: "the death" }
+        : null;
+  const lateNote = lateBy
+    ? `It has been ${lateBy.days} days since ${lateBy.since}. The form asks for submission "preferably within 30 days"; we found no cut-off date in the scheme rules, so still file. Ask the bank to note the reason for the delay.`
+    : null;
 
   return { decisions, totalLikely, totalPossible, headline, daysSinceDeath, lateNote };
 }
 
 /** Reasons that exclude a scheme by rule, whatever the bank's records say. */
-const RULED_OUT = new Set(["not_accident", "lien", "age_cap", "cover_not_started"]);
+const RULED_OUT = new Set(["not_accident", "suicide_excluded", "lien", "age_cap", "age_below_entry", "cover_not_started"]);
 
 /**
  * Which scheme forms to prepare. Eligible and check-with-bank always. "need_info" too, because the

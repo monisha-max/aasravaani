@@ -36,7 +36,10 @@ const CAUSE_EN: Record<CauseKind, string> = {
   fall: "Fall from height",
   animal_attack: "Animal attack",
   lightning: "Lightning strike",
+  natural_calamity: "Natural calamity",
+  murder: "Murder",
   other_accident: "Accident",
+  suicide: "Suicide",
   illness: "Illness",
   unknown: "",
 };

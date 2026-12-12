@@ -4,7 +4,7 @@
  * mentor says when trying the app cold. Kept as tests so they stay fixed.
  */
 import { describe, expect, it } from "vitest";
-import { personaById } from "./demo";
+import { PASSBOOK_RAMESH, personaById } from "./demo";
 import { start, turn, withPassbook, type TurnResult } from "./dialogue";
 import { asksLater, courtesy, parseAccidentNature, parseAge, parseSelfAge } from "./nlu";
 import type { Lang } from "./types";
@@ -304,5 +304,176 @@ describe("end-of-conversation tally", () => {
     expect(tallyLine("en", 9, 0, 3, 90_000)).toBe("From hello to the form: 9 spoken, 3 tapped · 1 min 30 s");
     expect(tallyLine("en", 0, 1, 2, 30_000)).toBe("From hello to the form: 0 spoken, 1 typed, 2 tapped · 30 s");
     expect(tallyLine("hi", 7, 0, 2, 61_000)).toBe("बातचीत से फ़ॉर्म तक: 7 जवाब बोलकर, 2 बटन दबाकर · 1 मिनट 1 सेकंड");
+  });
+});
+
+describe("care, before the form", () => {
+  const opening = "मेरे पति सुरेश का बीस नवंबर को सड़क दुर्घटना में देहांत हो गया, अब मैं भी जीना नहीं चाहती";
+
+  it("answers self-harm with Tele-MANAS, and keeps the story without saying so", () => {
+    const r = talk("hi", opening);
+    expect(said(r)).toContain("14416");
+    expect(said(r)).not.toContain("समझ गई");
+    expect(r.state.claim).toMatchObject({ deceasedRole: "husband", deceasedName: "Suresh", deathDate: "2026-11-20", cause: "road_accident" });
+    // The voice reads the number one digit at a time.
+    expect(r.say.map((u) => u.speech).join(" ")).toContain("एक चार चार एक छह");
+  });
+
+  it("puts a tap-to-call card right after the line that names the helpline", () => {
+    const r = talk("en", "I want to die, my husband Ramesh died on 10 November");
+    const e = r.events.find((x) => x.type === "helpline");
+    expect(e).toMatchObject({ type: "helpline", line: "telemanas" });
+    const at = (e as { after: number }).after;
+    expect(r.say[at - 1].text).toContain("14416");
+  });
+
+  it("an 'okay' after a care line goes on with the next question, not 'I didn't catch that'", () => {
+    const r = talk("hi", opening, "ठीक है");
+    expect(said(r)).not.toMatch(/समझ नहीं पाई|ठीक से/);
+    expect(r.state.step).toBe("accidentWhen");
+    expect(r.state.retries).toBe(0);
+  });
+
+  it("distress at any step: no retry counted, the question waits", () => {
+    const r = talk("en", "my husband died on 10 November in a road accident", "I can't do this anymore");
+    expect(said(r)).toContain("no hurry");
+    expect(r.state.step).toBe("name");
+    expect(r.state.retries).toBe(0);
+  });
+
+  it("suicide as the cause gets one care line, once", () => {
+    const r = talk("en", "my brother died by suicide on 2 November");
+    expect(said(r)).toContain("Tele-MANAS");
+    const again = talk(r, "Ravi Kumar");
+    expect(said(again)).not.toContain("Tele-MANAS");
+  });
+});
+
+describe("the conversation itself", () => {
+  it("'can you hear me' is answered, not counted as a missed answer", () => {
+    const r = talk("en", "hello hello mic testing");
+    expect(said(r)).toContain("I can hear you");
+    expect(r.state.retries).toBe(0);
+  });
+
+  it("start over asks first; yes clears, no keeps", () => {
+    const told = talk("en", "my husband died on 10 November in a road accident", "start over");
+    expect(said(told)).toContain("Start again from the beginning?");
+    const yes = talk(told, "yes");
+    expect(yes.events.some((e) => e.type === "restart")).toBe(true);
+    expect(yes.state.claim.deceasedRole).toBeFalsy();
+    expect(yes.state.step).toBe("who");
+    const no = talk(told, "no");
+    expect(no.state.claim.deceasedRole).toBe("husband");
+    expect(no.state.step).toBe("name");
+  });
+
+  it("start over with nothing told yet just asks again", () => {
+    const r = talk("en", "start over");
+    expect(r.state.pendingRestart).toBe(false);
+    expect(r.state.step).toBe("who");
+  });
+
+  it("'switch to English' switches, mid-form, and keeps everything", () => {
+    const r = talk("hi", "मेरे पति रमेश का दस नवंबर को एक्सीडेंट में देहांत हुआ", "switch to English");
+    expect(r.state.lang).toBe("en");
+    expect(said(r)).toContain("continue in English");
+    expect(r.state.claim.deceasedName).toBe("Ramesh");
+  });
+
+  it("'Tamil Nadu' in a story is a place, not a request for Tamil", () => {
+    const r = talk("en", "my father died in an accident in Tamil Nadu on 5 November");
+    expect(r.state.lang).toBe("en");
+  });
+
+  it("a person to talk to: the real numbers, and the question again", () => {
+    const r = talk("en", "I want to talk to a person");
+    expect(faqs(r)).toContain("human");
+    expect(said(r)).toContain("14416");
+  });
+
+  it("'AI or a person' asked as either/or", () => {
+    expect(faqs(talk("hi", "आप AI हो या इंसान"))).toContain("who_are_you");
+  });
+});
+
+describe("not a death, or not this scheme", () => {
+  it("in hospital: kind words, what the scheme says, no form", () => {
+    const r = talk("en", "my husband is in the hospital after an accident");
+    expect(said(r)).toContain("I hope they get well soon");
+    expect(faqs(r)).toContain("disability");
+    expect(r.state.step).toBe("who");
+    expect(r.state.claim.deceasedRole).toBeFalsy();
+  });
+
+  it("missing: no form yet, and the rule for a missing person", () => {
+    const r = talk("hi", "पापा लापता हैं");
+    expect(faqs(r)).toContain("missing");
+    expect(r.state.claim.deceasedRole).toBeFalsy();
+  });
+
+  it("a drowning with no body found is still a death story", () => {
+    const r = talk("hi", "मेरा बेटा नदी में डूब गया, लापता है, बीस नवंबर को");
+    expect(r.state.claim.cause).toBe("drowning");
+  });
+
+  it("LIC is named back, and the question waits", () => {
+    const r = talk("en", "is this about LIC?");
+    expect(faqs(r)).toContain("other_scheme");
+    expect(said(r)).toContain("LIC");
+  });
+
+  it("two deaths: one form at a time, starting with the first", () => {
+    const r = talk("en", "my husband and son both died in the accident on 12 November");
+    expect(said(r)).toContain("one at a time");
+    expect(r.state.claim.deceasedRole).toBe("husband");
+  });
+});
+
+describe("the story without 'who'", () => {
+  it("keeps the date and cause, and asks only who", () => {
+    const r = talk("en", "he passed away on 20 November, a truck hit him");
+    expect(said(r)).toContain("Just tell me who it was");
+    expect(r.state.claim).toMatchObject({ deathDate: "2026-11-20", cause: "road_accident" });
+    const next = talk(r, "my husband");
+    expect(next.state.claim.deceasedRole).toBe("husband");
+    expect(next.state.claim.deathDate).toBe("2026-11-20");
+    expect(next.state.step).toBe("name");
+  });
+
+  it("a cause is never taken for a name", () => {
+    const r = talk("en", "he died by electric shock while fixing the fan on 20 november");
+    expect(r.state.claim.deceasedName).toBeFalsy();
+    expect(r.state.claim.cause).toBe("electrocution");
+  });
+
+  it("a name said first is used to ask who they were", () => {
+    const r = talk("en", "Suresh passed away last week in an accident");
+    expect(said(r)).toContain("Who was Suresh to you?");
+  });
+
+  it("Hinglish: the name, the age and the date, all kept", () => {
+    const r = talk("hi", "12 november ko unka accident hua, truck ne maara, Suresh Prasad naam tha, matlab 52 saal ke the");
+    expect(r.state.claim).toMatchObject({ deceasedName: "Suresh Prasad", deceasedAge: 52, deathDate: "2026-11-12", cause: "road_accident" });
+  });
+});
+
+describe("the passbook, whenever it comes", () => {
+  const story = "my husband Ramesh died on 10 November in a road accident";
+
+  it("shown early: thanked, kept, and the open question asked again", () => {
+    const r0 = talk("en", story);
+    const r = withPassbook(r0.state, PASSBOOK_RAMESH, { today });
+    expect(said(r)).toContain("Got the passbook");
+    expect(r.state.step).toBe("accidentWhen");
+    expect(r.state.passbookStatus).toBe("given");
+  });
+
+  it("'I don't have it' before it is asked: noted, kind, and never asked again", () => {
+    const r = talk("en", story, "I don't have the passbook right now");
+    expect(said(r)).toContain("the form can be made without it");
+    expect(r.state.passbookStatus).toBe("declined");
+    expect(r.state.retries).toBe(0);
+    expect(r.state.step).toBe("accidentWhen");
   });
 });

@@ -8,12 +8,22 @@
 import { addDays, iso, isISODate, cmp, type ISODate } from "./dates";
 import { joinTens, norm, spokenDigits, spokenIfsc, tokens, wordValue } from "./numbers";
 import { titleCase, toLatin } from "./translit";
+import { mentionsOtherScheme } from "./intents";
 import type { CauseKind, ClaimantRole, DeceasedRole, DocKey, KycDoc, Relation } from "./types";
 
-const has = (text: string, words: string[]) => {
+export const has = (text: string, words: string[]) => {
   const n = norm(text);
   return words.some((w) => n.includes(norm(w)));
 };
+
+/** Whole words only, phrases included: "ai ho" in "आप AI हो?" but not in "Sai hospital". */
+export function hasWords(text: string, words: string[]): boolean {
+  const n = ` ${tokens(text).join(" ")} `;
+  return words.some((w) => {
+    const nw = tokens(w).join(" ");
+    return !!nw && n.includes(` ${nw} `);
+  });
+}
 
 /**
  * Word-aware matching. Phrases (with a space) match as substrings. Single words match whole tokens,
@@ -21,7 +31,7 @@ const has = (text: string, words: string[]) => {
  * short words firing inside longer ones: "आग" (fire) inside "आगे" (ahead), "ill" inside "killed",
  * "ok" inside "passbook".
  */
-function matchesAny(text: string, words: string[]): boolean {
+export function matchesAny(text: string, words: string[]): boolean {
   const n = norm(text);
   const toks = tokens(text);
   return words.some((w) => {
@@ -52,10 +62,19 @@ const YES = [
 /** "कोई बात नहीं", "no problem", "why not" carry a "no" word but mean "that's fine". */
 const FINE = /(कोई\s*(बात|दिक्कत|परेशानी|प्रॉब्लम|प्रोब्लम|समस्या)\s*नहीं|koi\s*(baat|dikkat|problem)\s*nahi?n?|no\s*problem|no\s*worries|not\s*a\s*problem|why\s*not|பரவாயில்லை)/g;
 
+/**
+ * "अरे नहीं नहीं, सही है", "no no, that's right", "இல்ல இல்ல சரிதான்": the doubled no waves the doubt
+ * away, and the answer is yes. Only if no other "no" is between or after: "नहीं नहीं, सही नहीं है" is no.
+ */
+const NO_WORD = "(?:नहीं|नही|nahi|nahin|\\bno\\b|இல்லை|இல்ல)";
+const WAVED_OFF = new RegExp(`${NO_WORD}[\\s,!.]+${NO_WORD}[\\s,!.]+(.*?)(सही|ठीक|बिल्कुल|sahi|theek|thik|bilkul|correct|right|சரி)`);
+
 export function parseYesNo(text: string): boolean | null {
   const n = norm(text);
   const fine = n.replace(FINE, " ") !== n;
   const rest = n.replace(FINE, " ");
+  const w = rest.match(WAVED_OFF);
+  if (w && !matchesAny(w[1], NO) && !matchesAny(rest.slice(w.index! + w[0].length), NO)) return true;
   if (matchesAny(rest, NO)) return false;
   if (fine || matchesAny(rest, YES)) return true;
   return null;
@@ -65,6 +84,21 @@ export function saysDontKnow(text: string): boolean {
   return has(text, [
     "पता नहीं", "मालूम नहीं", "याद नहीं", "नहीं पता", "नहीं मालूम", "don't know", "dont know", "not sure", "no idea", "no clue",
     "pata nahi", "maloom nahi", "malum nahi", "yaad nahi", "nahi pata", "தெரியாது", "தெரியலை", "நினைவில்லை",
+  ]);
+}
+
+/**
+ * "skip", "छोड़ो", "aage badho": move past this question. "skip" counts anywhere; the others only in a
+ * short reply, since "उसने नौकरी छोड़ दी" is an answer. Not "next" or "pass" alone: "next to the
+ * school" and "he pass away" are answers too.
+ */
+export function saysSkip(text: string): boolean {
+  if (hasWords(text, ["skip"])) return true;
+  return tokens(text).length <= 4 && hasWords(text, [
+    "next question", "leave it", "leave this",
+    "छोड़ो", "छोड़ दो", "छोड़िए", "छोड़ दीजिए", "आगे बढ़ो", "आगे बढ़िए", "अगला सवाल",
+    "chhodo", "chodo", "chhod do", "chod do", "aage badho", "agla sawal",
+    "அடுத்த கேள்வி", "விட்டுடுங்க",
   ]);
 }
 
@@ -105,7 +139,18 @@ const PAUSE = phraseSet([
   "stop", "wait", "hold on", "one minute", "one second", "just a minute", "just a second", "give me a minute", "wait a minute",
   "रुको", "रुकिए", "रुकिये", "रुक जाओ", "रुक जाइए", "एक मिनट", "एक सेकंड", "दो मिनट", "ruko", "rukiye", "ruk jao", "ek minute", "ek minat", "ek second", "do minute",
   "ஒரு நிமிஷம்", "ஒரு நிமிடம்", "இருங்க", "கொஞ்சம் இருங்க", "நில்லுங்க",
+  // "रहने दो", "never mind": not now, said on its own. The claim is not refused; Aasra waits.
+  "cancel", "never mind", "forget it", "leave it", "रहने दो", "रहने दीजिए", "छोड़ो", "छोड़िए", "छोड़ दो", "बस करो", "बंद करो", "बंद कीजिए",
+  "rehne do", "chhodo", "chodo", "chhod do", "bas karo", "band karo", "வேண்டாம் விடுங்க", "விடுங்க", "நிறுத்துங்க",
 ]);
+
+/** "रुकिए एक मिनट", "wait wait", "hold on, one second": every word belongs to a pause phrase. */
+function onlyPause(text: string): boolean {
+  let rest = ` ${withoutFillers(text)} `;
+  if (!rest.trim()) return false;
+  for (const p of [...PAUSE].sort((a, b) => b.length - a.length)) while (rest.includes(` ${p} `)) rest = rest.replace(` ${p} `, " ");
+  return !rest.trim();
+}
 
 const GREETINGS = phraseSet([
   "नमस्ते", "नमस्कार", "प्रणाम", "हेलो", "हैलो", "हलो", "hello", "hi", "hey", "namaste", "namaskar", "pranam",
@@ -145,7 +190,7 @@ export function courtesy(text: string): "greeting" | "thanks" | null {
 export function asksLater(text: string): boolean {
   if (tokens(text).length > 10) return false;
   if (tokens(text).join(" ") === "later") return true;
-  if (PAUSE.has(withoutFillers(text))) return true;
+  if (onlyPause(text)) return true;
   return has(text, [
     "बाद में करें", "बाद में करते", "बाद में करूं", "बाद में करूँ", "बाद में करेंगे", "बाद में भर", "बाद में बात", "थोड़ी देर बाद",
     "अभी नहीं कर", "अभी नहीं हो पाएगा", "अभी टाइम नहीं", "अभी समय नहीं", "अभी मन नहीं",
@@ -174,34 +219,100 @@ const ROLE_WORDS: Array<[DeceasedRole, Relation, string[]]> = [
   ["mother", "child", ["माँ", "मां", "माता", "अम्मा", "mother", "mom", "mum", "mummy", "அம்மா", "தாய்", "मम्मी", "मदर", "மம்மி", "maa", "mataji", "amma"]],
   ["brother", "sibling", ["भाई", "भैया", "brother", "அண்ணன்", "தம்பி", "சகோதரர்", "ब्रदर", "bhai", "bhaiya"]],
   ["sister", "sibling", ["बहन", "दीदी", "sister", "அக்கா", "தங்கை", "சகோதரி", "सिस्टर", "behen", "bahan", "didi"]],
+  // Further family, and friends. The form takes any relation; the claim itself is the nominee's to make.
+  [
+    "other",
+    "other",
+    [
+      "दादा", "दादी", "नाना", "नानी", "चाचा", "चाची", "ताऊ", "ताई", "मामा", "मामी", "मौसा", "मौसी", "फूफा", "बुआ", "भतीजा", "भतीजी", "भांजा", "भांजी",
+      "पोता", "पोती", "नाती", "नातिन", "देवर", "जेठ", "ननद", "भाभी", "जीजा", "दामाद", "बहू", "दोस्त", "पड़ोसी", "साला", "साले", "साली", "सलहज", "देवरानी", "जेठानी",
+      "grandfather", "grandmother", "grandpa", "grandma", "uncle", "aunt", "aunty", "auntie", "nephew", "niece", "grandson", "granddaughter", "cousin",
+      "son-in-law", "son in law", "daughter-in-law", "daughter in law", "brother-in-law", "brother in law", "sister-in-law", "sister in law", "friend", "neighbour", "neighbor",
+      "dada", "dadi", "nana", "nani", "chacha", "chachi", "tauji", "mama", "mami", "mausi", "bua", "bhatija", "bhatiji", "pota", "poti", "jija", "devar", "bhabhi", "dost",
+      "saala", "sala", "saali", "jiju", "jeth", "nanad", "damaad", "damad", "bahu", "bhanja", "bhanji", "mausa", "fufa", "phupha", "padosi",
+      "தாத்தா", "பாட்டி", "மாமா", "அத்தை", "சித்தப்பா", "பெரியப்பா", "சித்தி", "பெரியம்மா", "மருமகன்", "மருமகள்", "பேரன்", "பேத்தி", "நண்பர்", "நண்பன்",
+      "மைத்துனர்", "மைத்துனன்", "மச்சான்", "அண்ணி", "நாத்தனார்",
+      "thatha", "paati", "athai", "chithappa", "periyappa",
+    ],
+  ],
 ];
 
-export function parseDeceasedRole(text: string): { role: DeceasedRole; relation: Relation; matched: string } | null {
+/** Longer words that start with a relation word: "सालाना" (yearly, as in the premium) is not "साला". */
+const NOT_ROLE = new Set(["सालाना"].map(norm));
+
+type RoleHit = { role: DeceasedRole; relation: Relation; matched: string; at: number; end: number };
+
+/** Every relation word in the utterance, in the order spoken. */
+function roleHits(text: string): RoleHit[] {
   const toks = tokens(text);
   const joined = toks.join(" ");
+  const hits: RoleHit[] = [];
   for (const [role, relation, words] of ROLE_WORDS) {
     for (const w of words) {
       const nw = norm(w);
       if (nw.includes(" ")) {
-        const at = joined.indexOf(nw);
-        if (at < 0) continue;
-        const before = joined.slice(0, at).split(" ").filter(Boolean);
-        const after = joined.slice(at + nw.length).split(" ").filter(Boolean);
+        const atChar = joined.indexOf(nw);
+        if (atChar < 0) continue;
+        const before = joined.slice(0, atChar).split(" ").filter(Boolean);
+        const after = joined.slice(atChar + nw.length).split(" ").filter(Boolean);
         if (ruledOut(before, after)) continue;
-        return { role, relation, matched: nw };
+        hits.push({ role, relation, matched: nw, at: before.length, end: before.length + nw.split(" ").length });
+        continue;
       }
       // Whole-token match for short words, so "सास" does not fire inside "सासाराम". Short Latin words
       // match whole tokens only: "pati" is inside "patient", "appa" inside "apparently".
       const prefixOk = /^[a-z]/.test(nw) ? nw.length >= 6 : nw.length >= 4;
       for (let i = 0; i < toks.length; i++) {
         const t = toks[i];
-        if (t.replace(/['’]s$/, "") !== nw && !(prefixOk && t.startsWith(nw))) continue;
+        if (t.replace(/['’]s$/, "") !== nw && !(prefixOk && t.startsWith(nw) && !NOT_ROLE.has(t))) continue;
         if (ruledOut(toks.slice(0, i), toks.slice(i + 1))) continue;
-        return { role, relation, matched: nw };
+        hits.push({ role, relation, matched: nw, at: i, end: i + 1 });
       }
     }
   }
-  return null;
+  // "father-in-law" also contains "father": keep the longer word where two cover the same place.
+  return hits
+    .filter((h) => !hits.some((o) => o !== h && o.at <= h.at && o.end >= h.end && o.end - o.at > h.end - h.at))
+    .sort((a, b) => a.at - b.at);
+}
+
+const POSSESSIVE = new Set(["के", "की", "का", "ke", "ki", "ka"].map(norm));
+const AND_WORDS = new Set(["और", "aur", "and", "மற்றும்", "दोनों", "both", "dono", "இருவரும்"].map(norm));
+
+/**
+ * Who died, from the speaker's side: "मेरे पति", "my father". Two relation words are read the way
+ * they are said: "my husband's father" is a father-in-law; "मेरे दोस्त के पिता" is someone else's
+ * father; "my husband and my son" is two deaths, and `others` says so.
+ */
+export function parseDeceasedRole(
+  text: string,
+): { role: DeceasedRole; relation: Relation; matched: string; others?: DeceasedRole[] } | null {
+  const hits = roleHits(text);
+  if (!hits.length) return null;
+  const toks = tokens(text);
+  let i = 0;
+  // "X's Y" / "X के Y" / "X-ஓட Y": the person who died is Y.
+  while (i + 1 < hits.length) {
+    const h = hits[i];
+    const next = hits[i + 1];
+    const possessive = /['’]s$/.test(toks[h.end - 1] ?? "") || (next.at === h.end + 1 && POSSESSIVE.has(toks[h.end]));
+    if (!possessive || next.at > h.end + 1) break;
+    const spouse = h.role === "husband" || h.role === "wife";
+    if (spouse && (next.role === "father" || next.role === "mother")) {
+      return { role: next.role === "father" ? "father_in_law" : "mother_in_law", relation: h.role === "husband" ? "daughter_in_law" : "other", matched: next.matched };
+    }
+    return { role: "other", relation: "other", matched: next.matched };
+  }
+  const first = hits[0];
+  // "मेरे पति और बेटे दोनों", "my husband and my son": every relation joined by "and" died.
+  const others: DeceasedRole[] = [];
+  for (let j = 1; j < hits.length; j++) {
+    const between = toks.slice(hits[j - 1].end, hits[j].at);
+    if (between.length <= 2 && between.some((t) => AND_WORDS.has(t)) && hits[j].role !== first.role) others.push(hits[j].role);
+    else break;
+  }
+  const { role, relation, matched } = first;
+  return others.length ? { role, relation, matched, others } : { role, relation, matched };
 }
 
 const NEG_AFTER = new Set(["नहीं", "नही", "ना", "not", "இல்லை", "இல்ல", "அல்ல", "அல்லர்"]);
@@ -258,6 +369,11 @@ const NAME_STOP = new Set(
     "gaye", "nahi", "nahin", "rahe", "raha", "rahi", "ji", "aur", "unka", "unki", "unke", "naam", "maut", "dehant", "kal", "aaj", "raat",
     "subah", "shaam", "bhi", "toh", "par", "pe", "hua", "hui", "hue", "tarikh", "tareekh", "saal", "umar", "umr", "ek",
     "haan", "haa", "han", "haanji", "theek", "thik", "sahi", "bilkul", "koi", "baat", "dikkat",
+    // Romanized verbs and nouns of the story: "truck ne maara, Suresh Prasad naam tha" is not "Maara Suresh Prasad".
+    "maara", "mara", "maar", "mar", "chale", "chal", "base", "guzar", "gujar", "khatam", "khatm", "kar", "karke", "diya", "liya", "laga",
+    "lagi", "lage", "aaya", "aayi", "aaye", "aya", "ayi", "unko", "unhe", "unhone", "uska", "uski", "uske", "hamare", "hamara", "humare",
+    "sadak", "ghar", "khet", "nadi", "talab", "kuan", "pul", "aspatal", "dukaan", "kaam", "roz", "achanak", "pichhle", "pichle", "hafte",
+    "mahine", "din", "baje", "baad", "pehle", "bataya", "bola", "boli", "bole", "rahe", "wale", "wali", "accident", "hadsa", "hadse",
     // English
     "to", "for", "due", "because", "when", "while", "before", "then", "so", "but", "that", "there", "here", "speaking", "calling",
     "myself", "expired", "death", "dead", "die", "dies", "him", "them", "they", "their", "us", "dear", "sir", "madam", "hello", "hi",
@@ -269,11 +385,25 @@ const NAME_STOP = new Set(
     "failure", "where", "what", "how", "which", "whose", "do", "does", "did", "can", "could", "will", "would", "should", "must",
     "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "written", "printed", "spelled", "spelt",
     "problem", "worries", "fine", "sure", "nominee", "thanks", "thank", "you",
+    // Hedges: "I think Ramesh", "शायद रमेश", "maybe Ramesh Kumar".
+    "think", "guess", "maybe", "probably", "perhaps", "believe", "shayad", "lagta", "शायद", "लगता", "लगती",
     "लिखा", "लिखी", "लिखे", "लिखवाया",
     // Tamil
     "போன", "வாரம்", "மாதம்", "அவருக்கு", "எனக்கு", "ஆனா", "அப்போ", "அன்னைக்கு", "வீட்டில்", "வயலில்", "என்னோட", "எங்க",
     "எங்களுடைய", "அவங்க", "அவள்", "அவன்", "இவர்", "தான்", "இல்லை", "இல்ல", "ஆமாம்", "சரி",
     "திங்கள்", "செவ்வாய்", "புதன்", "வியாழன்", "ஞாயிறு",
+
+    // Fillers, and words about the story rather than the person, that the stress test caught as names:
+    // "Matlab", "Rahul Drowned", "Disabled Now", "Lic Policy", "Don't Know", "Swargiya Ramesh".
+    "matlab", "yaani", "yani", "umm", "um", "uh", "hmm", "accha", "achha", "acha", "arey", "arre", "oh", "er", "erm", "woh", "voh", "wo",
+    "yeh", "ye", "phir", "fir", "basically", "means", "mean", "honestly", "pata", "maloom", "malum", "yaad", "abhi", "bechare", "bechara",
+    "मतलब", "यानी", "यानि", "अरे", "वैसे", "हम्म", "उम्म", "फिर", "ओह", "बेचारे", "बेचारा", "बेचारी", "पता", "मालूम", "याद", "अभी",
+    "पॉलिसी", "एलआईसी", "घायल", "भर्ती", "लापता", "गायब", "विकलांग",
+    "drowned", "drowning", "electrocuted", "burned", "burnt", "burning", "crashed", "collapsed", "fainted", "murdered", "stabbed", "shot",
+    "hanged", "hung", "suffered", "struck", "bitten", "poisoned", "injured", "hurt", "missing", "disabled", "paralysed", "paralyzed",
+    "admitted", "hospitalised", "hospitalized", "sick", "ill", "unwell", "now", "still", "policy", "lic", "know", "knows", "don't", "dont",
+    "unknown", "idea", "swargiya", "swargiye", "sri", "shree", "shrimati", "late", "accident",
+    "அதாவது", "அப்புறம்", "ம்ம்", "தெரியாது", "தெரியலை", "இப்போ", "இப்போது", "பாலிசி",
   ].map(norm),
 );
 
@@ -292,7 +422,9 @@ const ORDINALS: Record<string, string> = {
 };
 
 /** Honorifics that may sit between the relation word and the name: "मेरे पति स्वर्गीय रमेश", "my father, late Mr Rao". */
-const HONORIFIC = new Set(["जी", "श्री", "श्रीमती", "स्वर्गीय", "स्व", "स्वर्गवासी", "late", "mr", "mrs", "shri", "smt", "திரு", "திருமதி", "அமரர்"].map(norm));
+const HONORIFIC = new Set(
+  ["जी", "श्री", "श्रीमती", "स्वर्गीय", "स्वर्गीया", "स्व", "स्वर्गवासी", "late", "mr", "mrs", "shri", "shree", "sri", "smt", "shrimati", "swargiya", "swargiye", "திரு", "திருமதி", "அமரர்"].map(norm),
+);
 
 const MONTH_WORDS: Array<[number, string[]]> = [
   [1, ["जनवरी", "january", "jan", "ஜனவரி"]],
@@ -341,14 +473,70 @@ export function parseName(text: string, opts: { after?: string | null } = {}): s
 }
 
 /** Name in Latin (for the form) and as spoken (so the voice can say it naturally in Hindi or Tamil). */
-export function parseNameParts(text: string, opts: { after?: string | null } = {}): { latin: string; spoken: string } | null {
-  const toks = tokens(text);
+const NAME_WORDS = new Set([norm("नाम"), "name", norm("பெயர்"), "naam"]);
+const FIRST_PERSON = new Set(["my", "mera", "meri", "mere", "मेरा", "मेरी", "मेरे", "என்", "என்னுடைய", "என்னோட", "i", "मैं"].map(norm));
+
+/** "K Ramesh", "S K Verma": one Latin letter, then a name or another initial. Not "a" or "i". */
+function isInitial(toks: string[], i: number): boolean {
+  const t = toks[i];
+  if (!t || !/^[b-hj-z]$/.test(t)) return false;
+  const next = toks[i + 1];
+  return !!next && (isNameToken(next) || isInitial(toks, i + 1));
+}
+
+/**
+ * tokens(), with a "|" where a clause ends (comma, full stop, danda), so a name never runs across one:
+ * "truck ne maara, Suresh Prasad naam tha". The full stop after a Latin initial ("K. Ramesh") is kept.
+ */
+function nameTokens(text: string): string[] {
+  return norm(text)
+    .replace(/(?<=^|[\s.])([a-z])\.(?=\s*[a-z])/g, "$1 ")
+    .replace(/[,.;:!?।]+/g, " | ")
+    .replace(/[()\-–—/]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+/** Right after a name at the start, these mean it is the one who died: "Suresh passed away", "सुरेश जी का देहांत". */
+const DIED_NEXT = new Set(["passed", "died", "expired", "expire"].map(norm));
+const DEATH_NOUN = new Set(["देहांत", "मौत", "मृत्यु", "निधन", "स्वर्गवास", "dehant", "maut", "death", "nidhan"].map(norm));
+function diesNext(toks: string[], j: number): boolean {
+  const a = toks[j] ?? "";
+  const b = toks[j + 1] ?? "";
+  if (DIED_NEXT.has(a)) return true;
+  if (POSSESSIVE.has(a) && DEATH_NOUN.has(b)) return true;
+  // "Suresh is no more", "Suresh is dead", "सुरेश नहीं रहे", "सुरेश चल बसे", "Suresh guzar gaye".
+  if ((a === "is" || a === "was") && (b === "no" || b === "dead")) return true;
+  if ((a === norm("नहीं") && b === norm("रहे")) || (a === "nahi" && b === "rahe")) return true;
+  if ([norm("चल"), "chal"].includes(a) && [norm("बसे"), "base"].includes(b)) return true;
+  if ([norm("गुज़र"), norm("गुजर"), "guzar", "gujar"].includes(a)) return true;
+  return /^(இறந்|காலமா|மரண)/.test(a);
+}
+
+export function parseNameParts(
+  text: string,
+  opts: { after?: string | null; self?: boolean; lead?: boolean } = {},
+): { latin: string; spoken: string } | null {
+  const toks = nameTokens(text);
   let start = -1;
-  const nameIdx = toks.findIndex((t) => t === norm("नाम") || t === "name" || t === norm("பெயர்") || t === "naam");
+  // "My name is Priya and his name is Ramesh": the deceased's name is the one not said as "my", unless
+  // the speaker's own name was asked for.
+  const nameIdxs = toks.map((t, i) => (NAME_WORDS.has(t) ? i : -1)).filter((i) => i >= 0);
+  const mine = (i: number) => toks.slice(Math.max(0, i - 2), i).some((t) => FIRST_PERSON.has(t));
+  const nameIdx = nameIdxs.length > 1 ? (nameIdxs.find((i) => mine(i) === !!opts.self) ?? nameIdxs[0]) : (nameIdxs[0] ?? -1);
   if (nameIdx >= 0) {
     // "नाम रमेश कुमार था" / "name is Ramesh" / "பெயர் முருகன்"
     start = nameIdx + 1;
-    while (start < toks.length && NAME_STOP.has(toks[start])) start++;
+    while (start < toks.length && (toks[start] === "|" || NAME_STOP.has(toks[start]) || HONORIFIC.has(toks[start]))) start++;
+    if (start >= toks.length || !(isNameToken(toks[start]) || isInitial(toks, start))) {
+      // Hindi and Tamil also put the name first: "सुरेश प्रसाद नाम था", "Suresh Prasad naam tha", "செல்வி என் பெயர்".
+      let end = nameIdx;
+      while (end > 0 && FIRST_PERSON.has(toks[end - 1])) end--;
+      let b = end;
+      while (b > 0 && isNameToken(toks[b - 1]) && end - b < 5) b--;
+      if (b === end) return null;
+      start = b;
+    }
   } else if (opts.after) {
     // The name follows the relation word directly ("मेरे पति रमेश कुमार", "my brother Raju"), with at most
     // an honorific between. Anything else there ("मेरे पति रोज़ की तरह...", "my husband expired") means the
@@ -357,24 +545,41 @@ export function parseNameParts(text: string, opts: { after?: string | null } = {
     const i = toks.findIndex((t) => t.replace(/['’]s$/, "") === after || (!/^[a-z]/.test(after) || after.length >= 6 ? t.startsWith(after) : false));
     if (i < 0) return null;
     start = i + 1;
-    while (start < toks.length && HONORIFIC.has(toks[start])) start++;
-    if (start >= toks.length || !isNameToken(toks[start])) return null;
+    // "my husband, Ramesh, died": the comma after the relation word is not the end of the name.
+    while (start < toks.length && (toks[start] === "|" || HONORIFIC.has(toks[start]))) start++;
+    if (start >= toks.length || !(isNameToken(toks[start]) || isInitial(toks, start))) return null;
+  } else if (opts.lead) {
+    // Inside a story, with no "name" said: only a name that opens it and is followed by the death
+    // ("Suresh passed away last week"). Anywhere else the first unknown word is as likely the cause
+    // ("electric shock") or a place.
+    let i = 0;
+    while (i < toks.length && HONORIFIC.has(toks[i])) i++;
+    let j = i;
+    while (j < toks.length && j - i < 5 && (isNameToken(toks[j]) || isInitial(toks, j))) j++;
+    let k = j;
+    while (k < toks.length && HONORIFIC.has(toks[k])) k++;
+    if (j === i || !diesNext(toks, k)) return null;
+    start = i;
   }
   if (start < 0) {
-    // Tamil puts the name before "பெயர்": "என் பெயர் செல்வி" handled above; "செல்வி என் பெயர்" here.
-    const firstNameLike = toks.findIndex(isNameToken);
-    start = firstNameLike;
+    // A bare answer to "what was the name": the first word that can be one.
+    start = toks.findIndex((t, i) => isNameToken(t) || isInitial(toks, i));
   }
   if (start < 0 || start >= toks.length) return null;
   const words: string[] = [];
-  for (let i = start; i < toks.length && words.length < 4; i++) {
-    if (isNameToken(toks[i])) words.push(toks[i]);
+  // Five words: "Venkata Satya Sai Ramana Murthy". The name ends at the first word that is not one.
+  for (let i = start; i < toks.length && words.length < 5; i++) {
+    if (isNameToken(toks[i]) || isInitial(toks, i)) words.push(toks[i]);
     else if (words.length) break;
   }
   if (!words.length) return null;
   const original = words.map((w) => recoverCase(text, w));
   const spoken = original.join(" ");
-  return { latin: titleCase(toLatin(spoken)), spoken };
+  const latin = titleCase(toLatin(spoken))
+    .split(" ")
+    .map((w) => (/^[A-Z]$/.test(w) ? `${w}.` : w))
+    .join(" ");
+  return { latin, spoken };
 }
 
 function recoverCase(text: string, normTok: string): string {
@@ -464,6 +669,7 @@ export function saysVagueTime(text: string): boolean {
   return has(text, [
     "पिछले हफ्ते", "पिछले हफ़्ते", "पिछले सप्ताह", "कुछ दिन पहले", "कुछ दिनों पहले", "थोड़े दिन पहले", "last week", "few days ago", "some days ago",
     "a while ago", "recently", "pichle hafte", "kuch din pehle", "போன வாரம்", "கடந்த வாரம்", "சில நாட்களுக்கு முன்",
+    "last month", "पिछले महीने", "पिछले माह", "pichle mahine", "போன மாதம்", "கடந்த மாதம்", "few weeks ago", "कुछ हफ्ते पहले",
   ]);
 }
 
@@ -483,10 +689,16 @@ export function parseDate(text: string, today: ISODate): ISODate | null {
   // Whole words only: "कल" must not fire inside "निकल" (left) or "कलकत्ता".
   if (matchesAny(text, ["परसों", "day before yesterday", "நேற்று முன்தினம்"])) return addDays(today, -2);
   if (matchesAny(text, ["कल", "yesterday", "நேற்று"])) return addDays(today, -1);
-  const ago = raw.match(/(\S+)\s+(दिन|days?|நாட்கள்|நாள்)\s+(पहले|ago|முன்பு|முன்)/);
+  const ago = raw.match(/(\S+)\s+(दिन|din|days?|நாட்கள்|நாள்)\s+(पहले|pehle|pahle|ago|முன்பு|முன்)/);
   if (ago) {
-    const n = wordValue(ago[1]);
+    const n = countValue(ago[1]);
     if (n != null) return addDays(today, -n);
+  }
+  // "एक हफ़्ता पहले", "two weeks ago". Not "पिछले हफ़्ते" (last week), which is no date at all.
+  const weeks = raw.match(/(\S+)\s+(हफ्ते|हफ्ता|सप्ताह|hafte|hafta|weeks?|வாரம்|வாரங்கள்|வாரத்துக்கு)\s+(पहले|pehle|pahle|ago|முன்பு|முன்)/);
+  if (weeks) {
+    const n = countValue(weeks[1]);
+    if (n != null) return addDays(today, -7 * n);
   }
   if (matchesAny(text, ["आज", "today", "இன்று"])) return today;
 
@@ -510,7 +722,57 @@ export function parseDate(text: string, today: ISODate): ISODate | null {
     const out = pickYear(day, m, year, today);
     if (out) return out;
   }
-  return dayOnlyDate(text, today);
+  return dayOnlyDate(text, today) ?? weekdayDate(text, today);
+}
+
+/** "a", "one", "एक", "ek", or a number word: how many days or weeks. */
+function countValue(tok: string): number | null {
+  if (["a", "an", "one", "ek", norm("एक"), norm("ஒரு")].includes(tok)) return 1;
+  const v = wordValue(tok);
+  return v != null && v >= 1 && v <= 60 ? v : null;
+}
+
+const WEEKDAYS: string[][] = [
+  ["sunday", "रविवार", "इतवार", "ravivar", "itwar", "itvaar", "ஞாயிறு", "ஞாயிற்றுக்கிழமை"],
+  ["monday", "सोमवार", "somvar", "somwar", "திங்கள்", "திங்கட்கிழமை"],
+  ["tuesday", "मंगलवार", "mangalvar", "mangalwar", "செவ்வாய்", "செவ்வாய்க்கிழமை"],
+  ["wednesday", "बुधवार", "budhvar", "budhwar", "புதன்", "புதன்கிழமை"],
+  ["thursday", "गुरुवार", "बृहस्पतिवार", "guruvar", "guruwar", "வியாழன்", "வியாழக்கிழமை"],
+  ["friday", "शुक्रवार", "shukravar", "shukrawar", "வெள்ளிக்கிழமை"],
+  ["saturday", "शनिवार", "shanivar", "shaniwar", "சனிக்கிழமை"],
+];
+
+/**
+ * "last Monday", "सोमवार को": the most recent one before today. Read back in full afterwards
+ * (dateNeedsReadback), because "last Monday" can also mean the Monday of last week.
+ */
+function weekdayDate(text: string, today: ISODate): ISODate | null {
+  const w = WEEKDAYS.findIndex((ws) => matchesAny(text, ws));
+  if (w < 0) return null;
+  const t = new Date(`${today}T00:00:00Z`).getUTCDay();
+  return addDays(today, -(((t - w + 7) % 7) || 7));
+}
+
+/**
+ * The accident, counted back from the death: "the day before", "दो दिन पहले", "a week before".
+ * English "ago" counts from today instead, and parseDate has it.
+ */
+export function parseDaysBefore(text: string): number | null {
+  if (has(text, ["day before yesterday", "परसों", "நேற்று முன்தினம்"])) return null;
+  if (
+    has(text, [
+      "the day before", "a day before", "one day before", "previous day", "the night before", "night before", "day earlier",
+      "एक दिन पहले", "पिछले दिन", "पिछली रात", "एक रात पहले", "ek din pehle", "ek din pahle", "pichle din",
+      "முந்தைய நாள்", "முந்தின நாள்", "ஒரு நாள் முன்பு", "ஒரு நாள் முன்னாடி",
+    ])
+  )
+    return 1;
+  const raw = norm(text);
+  const m = raw.match(/(\S+)\s+(days?|दिन|din|நாள்|நாட்கள்|weeks?|हफ्ते|हफ्ता|सप्ताह|hafte|hafta|வாரம்)\s+(before|earlier|prior|पहले|pehle|pahle|முன்பு|முன்னாடி|முன்)/);
+  if (!m) return null;
+  const n = countValue(m[1]);
+  if (n == null) return null;
+  return /^(weeks?|हफ्ते|हफ्ता|सप्ताह|hafte|hafta|வாரம்)$/.test(m[2]) ? 7 * n : n;
 }
 
 function pickYear(d: number, m: number, y: number | null, today: ISODate): ISODate | null {
@@ -528,8 +790,20 @@ function pickYear(d: number, m: number, y: number | null, today: ISODate): ISODa
 }
 
 /** "शाम साढ़े सात बजे" -> "19:30", "7:30 pm" -> "19:30", "சாயங்காலம் ஏழு மணி" -> "19:00". */
+/** Tamil "ஏழரை" is ஏழு + அரை (seven and a half): the hour, if the word is one. */
+function taHalf(tok: string): number | null {
+  if (!/[஀-௿]ரை$/.test(tok)) return null;
+  const v = wordValue(tok.replace(/ரை$/, "") + "ு");
+  return v != null && v >= 1 && v <= 12 ? v : null;
+}
+
 export function parseTime(text: string): string | null {
-  const raw = norm(text);
+  // "7 p.m." and "7 P.M." read as "7 pm".
+  const raw = norm(text).replace(/\b([ap])\.\s?m\b\.?/g, "$1m");
+  const toks = tokens(raw);
+  // A number said with the clock: "12 midnight" is still midnight.
+  if (has(raw, ["midnight", "आधी रात", "आधीरात", "aadhi raat", "adhi raat", "நள்ளிரவு", "நடு ராத்திரி", "நடுராத்திரி"])) return "00:00";
+  if (matchesAny(raw, ["noon", "midday"])) return "12:00";
   let h: number | null = null;
   let min = 0;
   const hm = raw.match(/\b(\d{1,2})[:.](\d{2})(?:\s*(am|pm)\b)?/);
@@ -539,18 +813,29 @@ export function parseTime(text: string): string | null {
     if (hm[3] === "pm" && h < 12) h += 12;
     if (hm[3] === "am" && h === 12) h = 0;
   } else {
-    const toks = tokens(text);
     const bajeIdx = toks.findIndex((t) => t.startsWith(norm("बजे")) || t === norm("बजकर") || t === "o'clock" || t === "oclock" || t.startsWith(norm("மணி")) || t === "pm" || t === "am");
     // Without "बजे / மணி / o'clock / am / pm", a bare number is only a time next to a day-part word
     // ("शाम सात"): "fifty one years old" and "on 3 November" are not times.
     const dayPart = has(text, ["शाम", "रात", "दोपहर", "सुबह", "सवेरे", "evening", "morning", "afternoon", "night", "சாயங்காலம்", "மாலை", "இரவு", "மதியம்", "காலை"]);
-    if (bajeIdx < 0 && !dayPart) return null;
+    // "half past seven", "quarter to eight": the clock words are the cue.
+    const past = toks.findIndex((t, i) => (t === "past" || t === "to") && (toks[i - 1] === "half" || toks[i - 1] === "quarter"));
+    if (past > 0) {
+      const v = wordValue(toks[past + 1] ?? "");
+      if (v != null && v >= 1 && v <= 12) {
+        if (toks[past - 1] === "half") { h = v; min = 30; }
+        else if (toks[past] === "past") { h = v; min = 15; }
+        else { h = v === 1 ? 12 : v - 1; min = 45; }
+      }
+    }
+    const taH = toks.map(taHalf).find((v) => v != null) ?? null;
+    if (h == null && taH != null) { h = taH; min = 30; }
+    if (h == null && bajeIdx < 0 && !dayPart) return null;
     const notClock = (i: number) => {
       const next = toks[i + 1];
       return !!next && (MONTH_LOOKUP.has(next) || /^(साल|वर्ष|बरस|years?|yrs?|old|வயது|வயசு|तारीख|date|தேதி)/.test(next));
     };
     const searchEnd = bajeIdx >= 0 ? bajeIdx : toks.length;
-    for (let i = searchEnd - 1; i >= 0; i--) {
+    for (let i = searchEnd - 1; h == null && i >= 0; i--) {
       const t = toks[i];
       const v = wordValue(t);
       if (v != null && v >= 1 && v <= 12 && !notClock(i)) {
@@ -566,6 +851,8 @@ export function parseTime(text: string): string | null {
     }
     if (h == null && bajeIdx < 0) return null;
     if (/\bpm\b/.test(raw) && h != null && h < 12) h += 12;
+    // "12 am" is just after midnight, not noon.
+    if (/\bam\b/.test(raw) && h === 12) h = 0;
   }
   if (h == null) return null;
   const evening = has(text, ["शाम", "evening", "சாயங்காலம்", "மாலை"]);
@@ -600,16 +887,38 @@ export function naturalDeathText(text: string): string | null {
   return matchesAny(text, ["बुढ़ापा", "बुढ़ापे", "वृद्धावस्था", "old age", "முதுமை", "வயது முதிர்வு"]) ? "Natural death (old age)" : "Natural death";
 }
 
+// Suicide comes first so "hanged himself" or "फांसी लगा ली" is never read as a fall or an accident.
+// Its words are only the unambiguous ones: "poison" alone could be an accident, and Tamil "தூக்கம்"
+// (sleep) shares a prefix with "தூக்கு", so only the hanging forms are listed.
+const SUICIDE_WORDS = [
+  "आत्महत्या", "ख़ुदकुशी", "खुदकुशी", "फांसी", "फाँसी", "फंदा", "फंदे",
+  "suicide", "hanged", "hanged himself", "hanged herself", "killed himself", "killed herself", "took his own life", "took her own life",
+  "khudkushi", "atmahatya", "aatmahatya", "fansi", "faansi",
+  "தற்கொலை", "தூக்கில்", "தூக்கிட்டு", "தூக்குப்போட்டு", "தூக்குப் போட்டு", "தூக்கு போட்டு",
+];
+
 const CAUSES: Array<[CauseKind, string[]]> = [
+  ["suicide", SUICIDE_WORDS],
   ["snakebite", ["सांप", "साँप", "सर्प", "साप", "snake", "saanp", "sanp", "saap", "பாம்பு"]],
   ["fall_from_tree", ["पेड़ से", "पेड से", "पेड़ पर से", "fell from a tree", "fall from tree", "fell from tree", "மரத்திலிருந்து", "மரத்தில் இருந்து"]],
   ["lightning", ["बिजली गिर", "ठनका", "वज्रपात", "आकाशीय बिजली", "lightning", "மின்னல்"]],
   ["electrocution", ["करंट", "करेंट", "बिजली का झटका", "बिजली के तार", "शॉक लग", "electric shock", "electrocut", "current lag", "current laga", "shock lag", "மின்சாரம்", "கரண்ட்"]],
   ["drowning", ["डूब", "डूबने", "डूबकर", "डूबे", "drown", "doob", "doobne", "dub gaye", "dub gaya", "நீரில் மூழ்கி", "மூழ்கி"]],
+  ["natural_calamity", [
+    "बाढ़", "बाढ", "भूकंप", "भूकम्प", "भूस्खलन", "चक्रवात", "तूफ़ान", "तूफान", "सुनामी", "बादल फटा", "बादल फटने", "प्राकृतिक आपदा",
+    "flood", "floods", "earthquake", "landslide", "cyclone", "tsunami", "cloudburst", "storm", "natural disaster", "natural calamity", "baadh", "bhukamp",
+    // Tamil inflects these by changing the ending (புயல் → புயலில், வெள்ளம் → வெள்ளத்தில்), and the
+    // matcher only strips a final "u", so the inflected forms are listed.
+    "வெள்ளம்", "வெள்ளத்தில்", "வெள்ளத்தால்", "வெள்ளப்பெருக்கு", "நிலநடுக்கம்", "நிலநடுக்கத்தில்", "நிலநடுக்கத்தால்", "நிலச்சரிவு",
+    "புயல்", "புயலில்", "புயலால்", "சுனாமி", "இயற்கைப் பேரிடர்", "பேரிடர்", "பேரிடரில்", "பேரிடரால்",
+  ]],
   ["fire_burns", ["आग", "जल गए", "जलने", "fire", "burn", "தீ விபத்து", "தீயில்"]],
   ["animal_attack", ["हाथी", "बाघ", "तेंदुआ", "भालू", "सांड", "जानवर", "elephant", "tiger", "leopard", "bull", "animal", "யானை", "புலி"]],
   ["fall", ["छत से", "ऊंचाई से", "सीढ़ी से", "fell from", "roof", "மாடியிலிருந்து", "கீழே விழுந்து"]],
   ["road_accident", ["सड़क", "सडक", "रोड", "ट्रक", "गाड़ी", "गाडी", "बाइक", "मोटरसाइकिल", "टक्कर", "ट्रैक्टर", "हाईवे", "road", "truck", "bike", "motorcycle", "car", "tractor", "highway", "hit by", "sadak", "gaadi", "gadi", "takkar", "சாலை", "லாரி", "பைக்", "வண்டி", "பேருந்து"]],
+  // After road and animal causes: "ट्रक ने मार दिया" is a road accident. Only words that mean murder
+  // and nothing else, since PMSBY needs an FIR for it ("death involving any crime", FAQ Q22).
+  ["murder", ["हत्या", "क़त्ल", "कत्ल", "मर्डर", "murder", "murdered", "stabbed", "shot dead", "beaten to death", "hatya", "qatl", "katl", "கொலை", "கொலைசெய்", "கொலை செய்யப்பட்டார்"]],
   ["illness", [
     "बीमार", "बीमारी", "बुखार", "कैंसर", "हार्ट", "दिल का दौरा", "दिल की बीमारी", "टीबी", "शुगर", "किडनी", "लीवर", "पीलिया", "कोरोना",
     "डेंगू", "मलेरिया", "कोविड", "लकवा", "स्ट्रोक", "बीपी", "ब्लड प्रेशर", "दमा", "निमोनिया",
@@ -682,6 +991,20 @@ export function parseAccidentNature(text: string, cause: CauseKind | null, decea
   if (cause === "fire_burns") return "Burn injuries in a fire";
   if (cause === "animal_attack") return "Attack by an animal";
   if (cause === "fall") return "Fall from a height";
+  if (cause === "murder") return "Murder";
+  if (cause === "natural_calamity") {
+    const kind = (
+      [
+        ["flood", ["बाढ़", "बाढ", "flood", "floods", "baadh", "வெள்ளம்", "வெள்ளத்தில்", "வெள்ளத்தால்", "வெள்ளப்பெருக்கு"]],
+        ["earthquake", ["भूकंप", "भूकम्प", "earthquake", "bhukamp", "நிலநடுக்கம்", "நிலநடுக்கத்தில்", "நிலநடுக்கத்தால்"]],
+        ["landslide", ["भूस्खलन", "landslide", "நிலச்சரிவு"]],
+        ["cyclone", ["चक्रवात", "तूफ़ान", "तूफान", "cyclone", "storm", "புயல்", "புயலில்", "புயலால்"]],
+        ["cloudburst", ["बादल फटा", "बादल फटने", "cloudburst"]],
+        ["tsunami", ["सुनामी", "tsunami", "சுனாமி"]],
+      ] as Array<[string, string[]]>
+    ).find(([, ws]) => matchesAny(text, ws));
+    return kind ? `Natural calamity (${kind[0]})` : "Natural calamity";
+  }
   return null;
 }
 
@@ -760,21 +1083,21 @@ export function parseStoryPlace(text: string): string | null {
 }
 
 const STATES: Array<[string, string[]]> = [
-  ["Bihar", ["बिहार", "bihar"]],
-  ["Uttar Pradesh", ["उत्तर प्रदेश", "यूपी", "uttar pradesh"]],
+  ["Bihar", ["बिहार", "bihar", "பீகார்"]],
+  ["Uttar Pradesh", ["उत्तर प्रदेश", "यूपी", "uttar pradesh", "உத்தரப் பிரதேசம்"]],
   ["Jharkhand", ["झारखंड", "झारखण्ड", "jharkhand"]],
-  ["West Bengal", ["पश्चिम बंगाल", "west bengal"]],
-  ["Odisha", ["ओडिशा", "उड़ीसा", "odisha", "orissa"]],
+  ["West Bengal", ["पश्चिम बंगाल", "west bengal", "மேற்கு வங்காளம்"]],
+  ["Odisha", ["ओडिशा", "उड़ीसा", "odisha", "orissa", "ஒடிசா"]],
   ["Madhya Pradesh", ["मध्य प्रदेश", "एमपी", "madhya pradesh"]],
   ["Chhattisgarh", ["छत्तीसगढ़", "chhattisgarh"]],
   ["Rajasthan", ["राजस्थान", "rajasthan"]],
-  ["Maharashtra", ["महाराष्ट्र", "maharashtra"]],
-  ["Gujarat", ["गुजरात", "gujarat"]],
+  ["Maharashtra", ["महाराष्ट्र", "maharashtra", "மகாராஷ்டிரா"]],
+  ["Gujarat", ["गुजरात", "gujarat", "குஜராத்"]],
   ["Haryana", ["हरियाणा", "haryana"]],
   ["Punjab", ["पंजाब", "punjab"]],
   ["Uttarakhand", ["उत्तराखंड", "uttarakhand"]],
   ["Himachal Pradesh", ["हिमाचल", "himachal"]],
-  ["Delhi", ["दिल्ली", "delhi"]],
+  ["Delhi", ["दिल्ली", "delhi", "டெல்லி", "தில்லி"]],
   ["Assam", ["असम", "assam", "அசாம்"]],
   ["Tamil Nadu", ["तमिलनाडु", "tamil nadu", "தமிழ்நாடு", "தமிழ் நாடு"]],
   ["Karnataka", ["कर्नाटक", "karnataka", "கர்நாடகா"]],
@@ -782,6 +1105,21 @@ const STATES: Array<[string, string[]]> = [
   ["Andhra Pradesh", ["आंध्र प्रदेश", "andhra pradesh", "ஆந்திரா"]],
   ["Telangana", ["तेलंगाना", "telangana", "தெலுங்கானா"]],
   ["Puducherry", ["पुडुचेरी", "puducherry", "pondicherry", "புதுச்சேரி"]],
+  ["Goa", ["गोवा", "goa", "கோவா"]],
+  ["Sikkim", ["सिक्किम", "sikkim", "சிக்கிம்"]],
+  ["Arunachal Pradesh", ["अरुणाचल", "arunachal", "அருணாச்சல்"]],
+  ["Manipur", ["मणिपुर", "manipur", "மணிப்பூர்"]],
+  ["Meghalaya", ["मेघालय", "meghalaya", "மேகாலயா"]],
+  ["Mizoram", ["मिज़ोरम", "मिजोरम", "mizoram", "மிசோரம்"]],
+  ["Nagaland", ["नगालैंड", "नागालैंड", "nagaland", "நாகாலாந்து"]],
+  ["Tripura", ["त्रिपुरा", "tripura", "திரிபுரா"]],
+  ["Chandigarh", ["चंडीगढ़", "chandigarh", "சண்டிகர்"]],
+  ["Jammu and Kashmir", ["जम्मू", "कश्मीर", "jammu", "kashmir", "ஜம்மு", "காஷ்மீர்"]],
+  ["Ladakh", ["लद्दाख", "ladakh", "லடாக்"]],
+  ["Lakshadweep", ["लक्षद्वीप", "lakshadweep", "லட்சத்தீவு"]],
+  ["Andaman and Nicobar Islands", ["अंडमान", "andaman", "nicobar", "அந்தமான்"]],
+  ["Dadra and Nagar Haveli", ["दादरा", "dadra", "nagar haveli"]],
+  ["Daman and Diu", ["दमन", "daman", "diu"]],
 ];
 
 export function parseState(text: string): string | null {
@@ -850,42 +1188,190 @@ export function parseAddress(text: string): AddressParts {
 
 export function parseClaimantRole(text: string): ClaimantRole | null {
   if (has(text, ["नाबालिग", "बच्चा", "बच्ची", "छोटा", "minor", "child", "underage", "மைனர்", "குழந்தை", "சிறுவன்", "சிறுமி"])) return "appointee";
-  if (has(text, ["कोई नॉमिनी नहीं", "नॉमिनी नहीं था", "नॉमिनी नहीं है", "नामांकन नहीं", "no nominee", "nobody", "not anyone", "நாமினி இல்லை", "யாரும் இல்லை"])) return "legal_heir";
+  if (has(text, ["कोई नॉमिनी नहीं", "नॉमिनी नहीं था", "नॉमिनी नहीं है", "नामांकन नहीं", "no nominee", "nobody", "not anyone", "யாரும் இல்லை"])) return "legal_heir";
   if (has(text, ["गुज़र गए", "गुजर गए", "पहले ही", "already died", "died earlier", "predeceased", "ஏற்கனவே இறந்து"])) return "legal_heir";
   if (saysDontKnow(text)) return "unknown";
+  // "मैं नॉमिनी नहीं हूँ" starts like "मैं नॉमिनी": the caller asks who the nominee is instead.
+  if (saysNotNominee(text)) return null;
+  // Tamil "நாமினி இல்லை" is "no nominee" on its own, and also the end of "நான் நாமினி இல்லை": so only here.
+  if (has(text, ["நாமினி இல்லை", "நாமினி யாரும்"])) return "legal_heir";
   const yn = parseYesNo(text);
-  if (has(text, ["मैं नॉमिनी", "मैं ही", "मेरा नाम", "i am the nominee", "i'm the nominee", "me", "நான் தான்", "நான்தான்"])) return "nominee";
+  if (has(text, ["मैं नॉमिनी", "मैं ही", "मेरा नाम", "i am the nominee", "i'm the nominee", "it's me", "it is me", "that's me", "नॉमिनी मैं", "नॉमिनी मैं हूँ", "main hi", "mai hi", "main nominee", "நான் தான்", "நான்தான்", "நான் நாமினி"])) return "nominee";
+  if (matchesAny(text, ["me", "myself", "मैं", "मैंने", "naan", "நான்"]) && tokens(text).length <= 3) return "nominee";
   if (yn === true) return "nominee";
   if (yn === false) return null; // "no" alone: ask who the nominee is
   return null;
 }
 
-/** "नॉमिनी पहले ही गुज़र गए" / "the nominee died earlier". */
-export function saysNomineePredeceased(text: string): boolean {
-  return has(text, ["गुज़र गए", "गुजर गए", "गुज़र गई", "गुजर गई", "पहले ही", "already died", "died earlier", "died before", "predeceased", "ஏற்கனவே இறந்து"]);
+/** "मैं नॉमिनी नहीं हूँ", "I'm not the nominee", "நான் நாமினி இல்லை": someone else was named. */
+export function saysNotNominee(text: string): boolean {
+  return has(text, [
+    "मैं नॉमिनी नहीं", "मैं नहीं हूँ", "मैं नहीं हूं", "मैं नहीं", "नॉमिनी मैं नहीं", "मेरा नाम नहीं",
+    "main nominee nahi", "mai nominee nahi", "main nahi", "mai nahi", "mera naam nahi",
+    "i am not", "i'm not", "im not", "not me", "not the nominee", "isn't me", "is not me",
+    "நான் நாமினி இல்லை", "நான் இல்லை", "நான் இல்ல", "என் பெயர் இல்லை",
+  ]);
 }
 
-export function parseAge(text: string): number | null {
+/** "नॉमिनी पहले ही गुज़र गए" / "the nominee died earlier". */
+export function saysNomineePredeceased(text: string): boolean {
+  return has(text, [
+    "गुज़र गए", "गुजर गए", "गुज़र गई", "गुजर गई", "पहले ही", "already died", "died earlier", "died before", "predeceased", "ஏற்கனவே இறந்து",
+    "nominee died", "nominee is dead", "nominee has died", "nominee passed", "nominee is no more", "nominee also died",
+    "नॉमिनी की मौत", "नॉमिनी का देहांत", "नॉमिनी नहीं रहे", "नॉमिनी भी नहीं रहे", "நாமினி இறந்து", "நாமினியும் இறந்து",
+  ]);
+}
+
+/** Said with a death at the nominee question, these put it before this one: "she died last year". */
+export const BEFORE_THIS_DEATH = [
+  "last year", "years ago", "year ago", "before him", "before her", "before he", "before she", "earlier",
+  "पिछले साल", "साल पहले", "उनसे पहले", "pichle saal", "saal pehle", "கடந்த ஆண்டு", "போன வருஷம்", "போன வருடம்", "முன்பே", "முன்னாடியே",
+];
+
+const MINE = new Set(["my", "mera", "meri", "mere", "hamara", "hamari", "hamare", "मेरा", "मेरी", "मेरे", "हमारा", "हमारी", "हमारे", "என்", "என்னோட", "என்னுடைய", "எங்க", "எங்கள்"].map(norm));
+const SELF_IS = new Set(["i'm", "im", "मैं", "main", "mai", "நான்"].map(norm));
+const THEIRS = new Set(["his", "her", "their", "unka", "unki", "unke", "उनका", "उनकी", "उनके", "उसका", "उसकी", "उसके", "அவர்", "அவரோட", "அவருடைய", "அவங்க"].map(norm));
+
+/**
+ * At the nominee question, a relative named as the nominee: "not me, my brother-in-law", "my son, he is
+ * 12", "the nominee is his brother". Only with "my" or "his" in front, so "I'm his wife" (the speaker) and
+ * a bare "son" are not read as someone else. `whose` says whose relative it is: the speaker's or the deceased's.
+ */
+export function parseNomineeRelative(text: string): { role: DeceasedRole; whose: "mine" | "theirs" } | null {
+  // Clause by clause, so the "no" of "no, my son is the nominee" answers the question, not "my son".
+  for (const clause of text.split(/[,.;!?।]+/)) {
+    const toks = tokens(clause);
+    for (const h of roleHits(clause)) {
+      // "I'm his wife", "मैं उनकी पत्नी हूँ", "நான் அவர் மனைவி": the speaker, saying who they are.
+      if (SELF_IS.has(toks[h.at - 2] ?? "") || (toks[h.at - 2] === "am" && toks[h.at - 3] === "i")) continue;
+      const before = toks[h.at - 1] ?? "";
+      if (MINE.has(before)) return { role: h.role, whose: "mine" };
+      if (THEIRS.has(before)) return { role: h.role, whose: "theirs" };
+    }
+  }
+  return null;
+}
+
+/** "born in 1980", "1980 में पैदा हुए", "जन्म 1975", "1980-ல் பிறந்தார்": the year, when a birth is said. */
+function bornYear(text: string): number | null {
+  if (!matchesAny(text, ["born", "birth", "पैदा", "जन्म", "janam", "janm", "paida", "பிறந்த", "பிறப்பு", "பிறந்தார்"])) return null;
+  const y = norm(text).match(/\b(19[2-9]\d|20[0-2]\d)\b/);
+  return y ? +y[1] : null;
+}
+
+/** A birth year as an age in `refYear`. Completed years may be one less; the rules treat told ages as estimates. */
+function ageFromBirthYear(text: string, refYear?: number): number | null {
+  const y = bornYear(text);
+  if (y == null || !refYear) return null;
+  const a = refYear - y;
+  return a >= 1 && a <= 110 ? a : null;
+}
+
+/** "I was born in 2008", "मेरा जन्म 2008 में": the speaker's own birth, not the deceased's. */
+const SELF_BORN = /\b(i was born|i am born|i'm born|my birth|my date of birth)\b|मैं .*पैदा|मेरा जन्म|मेरी जन्म|\bmain .*paida|mera janam|meri janam|நான் .*பிறந்த|என் பிறந்த/;
+
+/** The birth year in the clauses about the deceased (`self` false) or about the speaker (`self` true). */
+function birthYearAge(text: string, refYear: number | undefined, self: boolean): number | null {
+  for (const clause of norm(text).split(/[,.;!?।]+/)) {
+    if (SELF_BORN.test(clause) !== self) continue;
+    const a = ageFromBirthYear(clause, refYear);
+    if (a != null) return a;
+  }
+  return null;
+}
+
+const AGE_WORDS = [norm("उम्र"), norm("आयु"), "age", "aged", "umar", "umr", "umra", "umer", norm("வயது"), norm("வயசு")];
+const YEAR_WORDS = [norm("साल"), norm("वर्ष"), norm("बरस"), "saal", "sal", "baras", "varsh", "years", "year", "yrs", norm("வயது"), norm("வயசு")];
+/** "हूँ" is only ever "I am": "सोलह साल की हूँ" needs no "मैं" to be the speaker's own age. */
+const HOON = new Set([norm("हूँ"), norm("हूं"), "hoon", "hun", "hu", "hoo"]);
+const GENDER_OF = new Set([norm("की"), norm("का"), norm("के"), "ki", "ka", "ke"]);
+const MY = new Set(["my", norm("मेरी"), norm("मेरा"), "meri", "mera", norm("என்")]);
+const TA_SELF = new Set([norm("எனக்கு"), norm("நான்")]);
+
+/**
+ * Where in the tokens the speaker gives their own age: "I am 16", "I'm 16 years old", "सोलह साल की हूँ",
+ * "my age is 16", "मेरी उम्र सोलह है", "எனக்கு 16 வயசு". Returns the number's index, or -1.
+ * parseDeceasedAge skips it, so "my father died, I am 16 years old" does not make the father sixteen.
+ */
+function selfAgeAt(toks: string[]): number {
+  const num = (j: number) => {
+    const v = j >= 0 && j < toks.length ? wordValue(toks[j]) : null;
+    return v != null && v >= 1 && v <= 110 && !NOT_AGE_UNITS.has(toks[j + 1] ?? "");
+  };
+  const skip = (j: number, words: string[]) => (words.includes(toks[j]) ? j + 1 : j);
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if ((t === "am" && toks[i - 1] === "i") || t === "i'm" || t === "im") {
+      const j = skip(i + 1, ["only", "just", "about", "around", "nearly", "almost"]);
+      if (num(j)) return j;
+    }
+    if (HOON.has(t)) {
+      let j = i - 1;
+      if (GENDER_OF.has(toks[j])) j--;
+      if (YEAR_WORDS.includes(toks[j])) j--;
+      if (num(j)) return j;
+    }
+    if (MY.has(t) && AGE_WORDS.includes(toks[i + 1])) {
+      const j = skip(i + 2, ["is", norm("है"), "hai", norm("की"), "ki"]);
+      if (num(j)) return j;
+    }
+    if (TA_SELF.has(t)) {
+      const j = skip(i + 1, AGE_WORDS);
+      if (num(j)) return j;
+    }
+  }
+  return -1;
+}
+
+/** An age, anyone's: the answer to "how old is the nominee", "your age" in the joining form. */
+export function parseAge(text: string, refYear?: number): number | null {
+  return ageIn(text, refYear, false);
+}
+
+/**
+ * The deceased's age, from words that may also hold the speaker's: "my father died, I am 16 years old"
+ * gives none, "I am 16, he was 45" gives 45.
+ */
+export function parseDeceasedAge(text: string, refYear?: number): number | null {
+  return ageIn(text, refYear, true);
+}
+
+function ageIn(text: string, refYear: number | undefined, notSelf: boolean): number | null {
   const toks = joinTens(tokens(text));
-  const ageIdx = toks.findIndex((t) => [norm("उम्र"), norm("आयु"), "age", "aged", norm("வயது")].includes(t));
-  const yrsIdx = toks.findIndex((t) => [norm("साल"), norm("वर्ष"), norm("बरस"), "years", "year", "yrs", norm("வயது"), norm("வயசு")].includes(t));
-  const near = [yrsIdx - 1, ageIdx + 1, ageIdx + 2, yrsIdx - 2].filter((i) => i >= 0 && i < toks.length);
+  const self = notSelf ? selfAgeAt(toks) : -1;
+  // Romanized Hindi too, as Hinglish speakers type it: "umar 52", "52 saal ke the". Every age word, not
+  // just the first, so "I am 16 years old, he was 45 years old" still finds his.
+  const at = (words: string[]) => toks.flatMap((t, i) => (words.includes(t) ? [i] : []));
+  const ages = at(AGE_WORDS);
+  const yrs = at(YEAR_WORDS);
+  const near = [...yrs.map((i) => i - 1), ...ages.map((i) => i + 1), ...ages.map((i) => i + 2), ...yrs.map((i) => i - 2)];
   for (const i of near) {
+    if (i < 0 || i >= toks.length || i === self) continue;
     const v = wordValue(toks[i]);
     if (v != null && v >= 1 && v <= 110) return v;
   }
   // No age word: "he was 62", "she was only forty", "पचास के थे".
-  return ageAfter(toks, ["he", "she"], ["was", "is"]) ?? ageBefore(toks, [norm("के"), norm("की")], [norm("थे"), norm("थी"), norm("थीं")]);
+  return (
+    ageAfter(toks, ["he", "she"], ["was", "is"]) ??
+    ageBefore(toks, [norm("के"), norm("की"), "ke", "ki"], [norm("थे"), norm("थी"), norm("थीं"), "the", "thi", "thin"]) ??
+    (notSelf ? birthYearAge(text, refYear, false) : ageFromBirthYear(text, refYear))
+  );
 }
 
-/** "I am 28", "I'm twenty eight": the person speaking, for "your age". Not part of parseAge, which is about the deceased. */
-export function parseSelfAge(text: string): number | null {
+/** "I am 28", "सोलह साल की हूँ", "my age is 28": only the person speaking, never "he was 45". */
+export function parseSelfAge(text: string, refYear?: number): number | null {
   const toks = joinTens(tokens(text));
-  return ageAfter(toks, ["i"], ["am"]) ?? ageAfter(toks, [], ["i'm", "im"]);
+  const i = selfAgeAt(toks);
+  return (i >= 0 ? wordValue(toks[i]) : null) ?? birthYearAge(text, refYear, true);
 }
 
 /** Words after a number that make it something other than an age: "he was 2 days in hospital". */
-const NOT_AGE_UNITS = new Set(["day", "days", "week", "weeks", "month", "months", "hour", "hours", "minute", "minutes", "pm", "am", "o'clock", "km", "kilometres", "kilometers", "times", "th", "st", "nd", "rd"]);
+// Months too: "he was 20 November" is a date. Not "may", which is also "maybe" ("he was 38, may be 39").
+const NOT_AGE_UNITS = new Set([
+  "day", "days", "week", "weeks", "month", "months", "hour", "hours", "minute", "minutes", "pm", "am", "o'clock", "km", "kilometres", "kilometers", "times", "th", "st", "nd", "rd",
+  "january", "february", "march", "april", "june", "july", "august", "september", "october", "november", "december",
+  "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "rupees", "rs", "baje",
+]);
 
 function ageAfter(toks: string[], subjects: string[], verbs: string[]): number | null {
   for (let i = 0; i < toks.length; i++) {
@@ -925,7 +1411,25 @@ export function parseMobile(text: string): string | null {
 
 export { spokenIfsc as parseIfsc };
 
+// The first match wins, so a longer name comes before the shorter one inside it ("South Indian Bank"
+// before "Indian Bank", "City Union Bank" before "Union Bank").
 const BANKS: Array<[string, string[]]> = [
+  ["South Indian Bank", ["south indian bank"]],
+  ["City Union Bank", ["city union", "சிட்டி யூனியன்"]],
+  ["HDFC Bank", ["hdfc", "h d f c", "एचडीएफसी"]],
+  ["ICICI Bank", ["icici", "i c i c i", "आईसीआईसीआई"]],
+  ["Axis Bank", ["axis bank", "axis", "एक्सिस"]],
+  ["Kotak Mahindra Bank", ["kotak", "कोटक"]],
+  ["IDBI Bank", ["idbi", "आईडीबीआई"]],
+  ["Yes Bank", ["yes bank", "यस बैंक"]],
+  ["Federal Bank", ["federal bank"]],
+  ["IndusInd Bank", ["indusind", "induslnd"]],
+  ["Bank of Maharashtra", ["bank of maharashtra", "बैंक ऑफ महाराष्ट्र", "बैंक ऑफ़ महाराष्ट्र"]],
+  ["Punjab & Sind Bank", ["punjab and sind", "punjab & sind", "पंजाब एंड सिंध"]],
+  ["Karur Vysya Bank", ["karur vysya", "கரூர் வைஸ்யா"]],
+  ["Tamilnad Mercantile Bank", ["tamilnad mercantile", "tamil nadu mercantile", "tmb"]],
+  ["Airtel Payments Bank", ["airtel payment", "एयरटेल पेमेंट"]],
+  ["Fino Payments Bank", ["fino payment", "फिनो"]],
   ["State Bank of India", ["स्टेट बैंक", "एसबीआई", "state bank", "sbi", "ஸ்டேட் பேங்க்", "எஸ்பிஐ"]],
   ["Punjab National Bank", ["पंजाब नेशनल", "पीएनबी", "punjab national", "pnb"]],
   ["Bank of Baroda", ["बड़ौदा", "बड़ौदा", "baroda", "bob"]],
@@ -980,7 +1484,8 @@ const DOC_WORDS: Array<[DocKey, string[]]> = [
   ["legal_heir_certificate", ["उत्तराधिकार", "वारिस", "succession", "legal heir", "வாரிசு சான்றிதழ்"]],
 ];
 
-const NEGATION = /(नहीं|नही|ना\b|बाकी|बनवाना|मिला नहीं|नहीं मिला|\bno\b|not|don't|dont|yet to|haven't|இல்லை|இல்ல|வாங்கணும்|வாங்கவில்லை)/i;
+// Romanized too ("FIR nahi hai", "post-mortem baaki hai"). Not "nai", which is also "new".
+const NEGATION = /(नहीं|नही|ना\b|बाकी|बनवाना|मिला नहीं|नहीं मिला|\bnahi\b|\bnahin\b|\bnhi\b|\bbaa?ki\b|\bbanwana\b|\bbanvana\b|\bno\b|not|don't|dont|yet to|haven't|இல்லை|இல்ல|வாங்கணும்|வாங்கவில்லை)/i;
 
 /** Splits "FIR है, पोस्टमार्टम रिपोर्ट नहीं मिली" into have / missing. */
 export function parseDocs(text: string): { have: DocKey[]; missing: DocKey[]; all: boolean } {
@@ -1004,7 +1509,28 @@ export function parseDocs(text: string): { have: DocKey[]; missing: DocKey[]; al
 // Free questions the family may ask mid-form
 // ---------------------------------------------------------------------------------------------
 
-export type FaqId = "how_much" | "how_long" | "late" | "where_fir" | "where_pm" | "cost" | "who_decides" | "aadhaar" | "what_is" | "who_are_you";
+export type FaqId =
+  | "how_much"
+  | "how_long"
+  | "late"
+  | "where_fir"
+  | "where_pm"
+  | "cost"
+  | "who_decides"
+  | "aadhaar"
+  | "what_is"
+  | "who_are_you"
+  | "who_made"
+  | "scam"
+  | "privacy"
+  | "call_bank"
+  | "human"
+  | "what_nominee"
+  | "what_passbook"
+  | "disability"
+  | "missing"
+  | "post_office"
+  | "other_scheme";
 
 /**
  * A question, even when the speech recogniser drops the "?": a question word, an English question opening
@@ -1013,11 +1539,52 @@ export type FaqId = "how_much" | "how_long" | "late" | "where_fir" | "where_pm" 
 const QUESTION =
   /[?？]|क्या|कितना|कितने|कब|कहां|कैसे|कौन|पडेगा|पडेगी|पडेंगे|लगेगा|लगेगी|लगेंगे|\b(how|what|when|where|who|which|kya|kitna|kab|kaun)\b|^\s*(do|does|is|are|will|can|should|could|would|did|am)\b|எவ்வளவு|எப்போது|எங்கே|எப்படி|என்ன|யார்|இலவசமா/;
 
+/** Asked as a request as often as a question: "बैंक से बात कर लीजिए", "call the bank for me". */
+const CALL_BANK = [
+  "call the bank", "phone the bank", "contact the bank", "talk to the bank for me", "speak to the bank for me",
+  "बैंक को फोन", "बैंक को फ़ोन", "बैंक से बात कर", "बैंक वालों से बात", "बैंक वालो से बात", "bank ko phone", "bank ko call", "bank se baat kar",
+  "வங்கியை அழை", "வங்கிக்கு போன்", "வங்கியிடம் பேச", "பேங்க்கு போன்",
+];
+
+/** "Who am I talking to". Whole words: "robot" and "ai ho" are short enough to sit inside other words. */
+const WHO_ARE_YOU = [
+  "who are you", "are you a person", "are you human", "are you a robot", "are you the bank", "are you from the bank", "are you ai", "are you an ai",
+  "is this ai", "are you real", "are you a bot", "are you a machine", "robot", "रोबोट", "इंसान हो", "इंसान हैं", "इंसान है", "मशीन हो", "मशीन है",
+  "एआई हो", "एआई है", "ai ho", "ai hai", "ai हो", "ai है", "insaan ho", "insan ho", "machine ho", "तुम कौन", "आप कौन", "कौन बोल रहा", "कौन बोल रही", "aap kaun",
+  "நீங்க யார்", "நீங்கள் யார்", "ரோபோ", "மனிதரா", "மனுஷனா", "இயந்திரமா",
+];
+
 export function parseFaq(text: string): FaqId | null {
+  const n = tokens(text).length;
+  if (n <= 12 && has(text, CALL_BANK)) return "call_bank";
+  // "आप AI हो या इंसान", "you a robot or what": asked as either/or, often with no question word.
+  if (n <= 8 && hasWords(text, WHO_ARE_YOU)) return "who_are_you";
   // norm(): no nukta or chandrabindu, lower case. Recognisers differ on both.
   if (!QUESTION.test(norm(text))) return null;
+  if (has(text, ["who made you", "who built you", "who created you", "who developed you", "who made this", "who built this", "who is behind", "किसने बनाया", "किसने बनाई", "kisne banaya", "யார் உருவாக்கினார்கள்", "யார் உருவாக்கியது", "யார் உருவாக்கினது"])) return "who_made";
   // Before "how much" and the rest: "who are you" and "what is PMSBY" share their question words.
-  if (has(text, ["who are you", "are you a person", "are you human", "are you a robot", "are you the bank", "are you from the bank", "तुम कौन", "आप कौन", "कौन बोल रहा", "कौन बोल रही", "aap kaun", "நீங்க யார்", "நீங்கள் யார்"])) return "who_are_you";
+  if (hasWords(text, WHO_ARE_YOU)) return "who_are_you";
+  // Before "scam": "is my data safe?" is about privacy, "is this safe?" about trust.
+  if (
+    has(text, [
+      "my data", "my information", "my details", "information safe", "data safe", "privacy", "recording", "record kar", "रिकॉर्ड कर", "store my", "save my",
+      "share my", "who will see", "who can see", "मेरा डेटा", "मेरा डाटा", "मेरी जानकारी", "जानकारी कहां", "जानकारी कहाँ", "जानकारी सुरक्षित", "कौन देखेगा",
+      "प्राइवेसी", "mera data", "meri jankari", "kaun dekhega", "என் தகவல்", "தரவு", "டேட்டா", "யார் பார்ப்பார்கள்", "யார் பார்ப்பாங்க",
+    ]) ||
+    matchesAny(text, ["data", "डेटा", "डाटा"])
+  )
+    return "privacy";
+  if (
+    has(text, [
+      "scam", "fraud", "fake", "genuine", "trust you", "is this real", "is this safe", "is it safe", "safe hai", "धोखा", "फ्रॉड", "फर्जी", "फ़र्ज़ी", "नकली",
+      "ठगी", "भरोसा", "असली है", "सुरक्षित है", "dhokha", "farzi", "thagi", "bharosa", "asli hai", "மோசடி", "ஏமாற்று", "போலி", "நம்பலாமா", "பாதுகாப்பானதா",
+    ]) ||
+    matchesAny(text, ["otp", "ओटीपी", "ஓடிபி"])
+  )
+    return "scam";
+  if (has(text, ["nominee kya", "nominee matlab", "what is a nominee", "what's a nominee", "what is nominee", "who is a nominee", "meaning of nominee", "nominee means", "नॉमिनी क्या", "नॉमिनी मतलब", "नॉमिनी किसे", "नामिनी क्या", "நாமினி என்றால்", "நாமினின்னா"])) return "what_nominee";
+  if (has(text, ["what is a passbook", "what is passbook", "what is the passbook", "how do i show the passbook", "how do i send the passbook", "how to send the passbook", "which page", "पासबुक क्या", "पासबुक कैसे", "कौन सा पन्ना", "कौनसा पन्ना", "कौन सा पेज", "passbook kya", "passbook kaise", "பாஸ்புக் என்றால்", "பாஸ்புக் எப்படி", "எந்த பக்கம்"])) return "what_passbook";
+  if (has(text, ["post office", "पोस्ट ऑफिस", "पोस्ट ऑफ़िस", "डाकघर", "डाक घर", "தபால் நிலைய", "அஞ்சல் அலுவலக", "அஞ்சலக", "போஸ்ட் ஆபீஸ்"])) return "post_office";
   if (has(text, ["pmsby", "pmjjby", "पीएमएसबीवाई", "पीएमजेजेबीवाई", "सुरक्षा बीमा क्या", "जीवन ज्योति क्या", "कौन सा बीमा", "कौन सी योजना", "ये बीमा क्या", "यह बीमा क्या", "which insurance", "what insurance", "what scheme", "which scheme", "what is this scheme", "என்ன காப்பீடு", "என்ன திட்டம்", "எந்த காப்பீடு"])) return "what_is";
   if (has(text, ["फ्री", "मुफ्त", "मुफ़्त", "पैसा देना", "पैसे देने", "पैसा तो नहीं", "पैसे तो नहीं", "free", "pay anything", "have to pay", "need to pay", "paise dene", "இலவசம", "காசு கொடுக்க", "பணம் கட்ட"])) return "cost";
   if (has(text, ["कितना पैसा", "कितने पैसे", "कितनी रकम", "how much", "எவ்வளவு பணம்", "எவ்வளவு கிடைக்கும்"])) return "how_much";
@@ -1029,5 +1596,8 @@ export function parseFaq(text: string): FaqId | null {
   if (has(text, ["फीस", "पैसे लगेंगे", "खर्च", "रिश्वत", "fee", "charge", "cost", "bribe", "கட்டணம்", "செலவு"])) return "cost";
   if (has(text, ["कौन तय", "who decides", "யார் முடிவு"])) return "who_decides";
   if (has(text, ["आधार नंबर", "aadhaar number", "ஆதார் எண்"])) return "aadhaar";
+  if (has(text, ["disability", "disabled", "injury", "injured", "विकलांग", "अपंग", "चोट", "घायल", "viklang", "ghayal", "ஊனம்", "காயம்", "மாற்றுத்திறன்"])) return "disability";
+  if (has(text, ["missing", "लापता", "गायब", "lapata", "gayab", "காணாமல்", "காணவில்லை"])) return "missing";
+  if (mentionsOtherScheme(text)) return "other_scheme";
   return null;
 }

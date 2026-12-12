@@ -10,14 +10,15 @@
  * invent. Either way the same validators decide what reaches the form, and the rules engine, never the
  * model, decides eligibility.
  */
-import { CAUSE_SPOKEN, DOC_SPOKEN, SCHEME_SPOKEN, bankSpoken, joinList, lakh, rupeesSpoken, say, speechText, spokenTime, type CopyKey } from "./copy";
-import { cmp, formatSpoken, isISODate, type ISODate } from "./dates";
+import { CAUSE_SPOKEN, DOC_SPOKEN, RETRY_EXAMPLE, SCHEME_SPOKEN, bankSpoken, digitsSpoken, joinList, lakh, rupeesSpoken, say, speechText, spokenTime, uses, type CopyKey } from "./copy";
+import { addDays, cmp, formatSpoken, isISODate, yearOf, type ISODate } from "./dates";
 import type { FieldId } from "./formmap";
 import {
   asksLater,
   asksRepeat,
   courtesy,
   dateNeedsReadback,
+  has,
   mentionsMonth,
   naturalDeathText,
   parseAccidentNature,
@@ -28,6 +29,8 @@ import {
   parseCause,
   parseClaimantRole,
   parseDate,
+  parseDaysBefore,
+  parseDeceasedAge,
   parseDeceasedRole,
   parseDocs,
   parseFaq,
@@ -36,19 +39,25 @@ import {
   parseKyc,
   parseMobile,
   parseNameParts,
+  parseNomineeRelative,
   parsePlace,
   parseStoryPlace,
   parseTime,
   parseYesNo,
   saysDontKnow,
+  saysSkip,
   saysNomineePredeceased,
+  saysNotNominee,
   saysSameDay,
   saysVagueTime,
   storyPlaceClause,
+  BEFORE_THIS_DEATH,
   type FaqId,
 } from "./nlu";
-import { firstNumber, norm, readBackDigits, readBackLetters, spokenDigits } from "./numbers";
-import { assess, buildChecklist, carryList, formsToFile, primaryScheme, type Assessment, type DocRoute, type SchemeDecision } from "./rules";
+import { firstNumber, norm, readBackDigits, readBackLetters, spokenDigits, tokens } from "./numbers";
+import { TELE_MANAS, tollFreeSentence } from "./helpline";
+import { OTHER_SCHEME_NAMES, mentionsOtherScheme, notADeath, parseMeta, saysDeath } from "./intents";
+import { SCHEME_INFO, assess, buildChecklist, carryList, formsToFile, primaryScheme, type Assessment, type DocRoute, type SchemeDecision } from "./rules";
 import { titleCase } from "./translit";
 import {
   emptyClaim,
@@ -59,6 +68,7 @@ import {
   type DocKey,
   type Lang,
   type Passbook,
+  type Relation,
   type Scheme,
   type SlotKey,
 } from "./types";
@@ -113,8 +123,25 @@ export interface DialogueState {
   includeDoubtful: boolean;
   forms: Scheme[];
   askedNomineeWho: boolean;
+  /** Another adult is the nominee, so the claim and the questions after this are about them, not the speaker. */
+  nomineeOther: boolean;
+  /** A son or daughter was named as the nominee with no age: "Is the nominee under 18?" was asked. */
+  pendingNomineeMinor: DeceasedRole | null;
+  /** "Poison" was said at the cause question, and how it happened was asked once. */
+  poisonAsked: boolean;
+  /** The speaker is the nominee and under 18: an adult signs as appointee, so "your name" now means theirs. */
+  minorSpeaker: boolean;
   /** The "preferably within 30 days" note has been spoken; say it once per conversation. */
   lateNoted: boolean;
+  /** "Start again?" was asked; the next answer is a yes or no to that. */
+  pendingRestart: boolean;
+  /**
+   * A care line was just said ("no hurry", the Tele-MANAS number). The next reply may not answer the
+   * open question, and should not be met with "sorry, I didn't catch that".
+   */
+  gentle: boolean;
+  /** The Tele-MANAS line after a suicide has been said; once is enough. */
+  careNoted: boolean;
 }
 
 export interface Utterance {
@@ -130,7 +157,13 @@ export type DialogueEvent =
   | { type: "route"; scheme: Scheme; route: DocRoute }
   | { type: "faq"; id: FaqId }
   | { type: "done"; forms: Scheme[] }
-  | { type: "ended" };
+  /** A fact was corrected after the form was ready, and the verdict stayed the same: the papers changed. */
+  | { type: "updated" }
+  | { type: "ended" }
+  /** The family asked to start again and said yes: everything written so far is cleared. */
+  | { type: "restart" }
+  /** A helpline was just said aloud; the screen shows it as a number to tap, after utterance `after`. */
+  | { type: "helpline"; line: "tollfree" | "telemanas"; after: number };
 
 export type Expect = "speech" | "yesno" | "digits" | "passbook" | "none";
 
@@ -168,7 +201,14 @@ export function initialState(lang: Lang): DialogueState {
     includeDoubtful: false,
     forms: [],
     askedNomineeWho: false,
+    nomineeOther: false,
+    pendingNomineeMinor: null,
+    poisonAsked: false,
+    minorSpeaker: false,
     lateNoted: false,
+    pendingRestart: false,
+    gentle: false,
+    careNoted: false,
   };
 }
 
@@ -297,6 +337,36 @@ const SKIPPABLE = new Set<Step>(["age", "accidentTime", "accidentPlace", "pin", 
 
 const MAX_RETRIES = 2;
 
+/** Said at the cause question, poison is asked about, not guessed: it can be an accident, a suicide or a crime. */
+const POISON = ["poison", "zeher", "zehar", "jahar", "ज़हर", "जहर", "विष", "कीटनाशक", "keetnashak", "pesticide", "insecticide", "விஷம்", "நஞ்சு", "பூச்சிக்கொல்லி"];
+/** After that question, the family's own words for an accident. */
+const ACCIDENTAL_POISON = [
+  "spray", "छिड़क", "छिड़काव", "chhidak", "chhirak", "by accident", "accidentally", "by mistake", "galti se", "गलती से", "हादसे", "hadse",
+  "தெளி", "தவறுதலா", "தெரியாமல் குடி",
+];
+
+/** At the mobile question: no number to give, so the line is left blank. */
+const NO_PHONE = [
+  "no phone", "don't have a phone", "do not have a phone", "don't have a mobile", "no mobile", "not have a phone",
+  "फ़ोन नहीं", "फोन नहीं", "मोबाइल नहीं", "phone nahi", "mobile nahi", "போன் இல்லை", "மொபைல் இல்லை", "ஃபோன் இல்லை",
+];
+/** At the account question: no account yet, so the account lines are left blank. */
+const NO_ACCOUNT = [
+  "no account", "no bank account", "don't have an account", "do not have an account", "don't have a bank account", "do not have a bank account",
+  "खाता नहीं है", "कोई खाता नहीं", "अकाउंट नहीं है", "कोई अकाउंट नहीं", "khata nahi hai", "account nahi hai", "koi account nahi",
+  "கணக்கு இல்லை", "அக்கவுண்ட் இல்லை", "வங்கிக் கணக்கு இல்லை",
+];
+
+/** The passbook named, so "नहीं है" said with it is about the passbook, whatever the open question. */
+const PASSBOOK_WORDS = ["पासबुक", "पास बुक", "passbook", "pass book", "paasbook", "பாஸ்புக்", "பாஸ் புக்", "கணக்குப் புத்தகம்"];
+
+/** "पासबुक नहीं है", "I don't have it with me", "தொலைஞ்சு போச்சு": no photo is coming. */
+const NO_PASSBOOK = [
+  "नहीं है", "नहीं मिल", "खो गई", "खो गया", "गुम हो", "पास नहीं", "नहीं रखी", "नहीं ला", "no passbook", "lost", "don't have", "do not have", "dont have",
+  "haven't got", "have not got", "not with me", "can't find", "cannot find", "nahi hai", "nahi mil", "kho gayi", "kho gaya", "paas nahi",
+  "இல்லை", "இல்ல", "கிடைக்கல", "கிடைக்கவில்லை", "காணோம்", "தொலைஞ்சு", "தொலைந்து", "தொலைந்த",
+];
+
 /**
  * Where a spoken correction of the deceased's name, death date or age is listened for: the questions
  * about the death itself. Not the address, village or nominee steps, where "नाम" is a place or another
@@ -304,7 +374,18 @@ const MAX_RETRIES = 2;
  */
 const CORRECTABLE_AT = new Set<Step>(["deathDate", "cause", "accidentWhen", "accidentTime", "age", "passbook", "continueAnyway"]);
 
-const CORRECTION_CUE = /(नहीं|नही|गलत|सही|असल में|दरअसल|बदल|wrong|\bnot\b|actually|correct|change|mistake|galat|nahi|தவறு|இல்லை|இல்ல|மாத்த|மாற்ற)/;
+/** Where an age is the nominee's or the speaker's, so a late correction does not take it as the deceased's. */
+const OTHERS_AGE_AT = new Set<Step>(["claimantRole", "minorNominee", "claimantName", "claimantAge"]);
+
+/** "his age", "उनकी उम्र", "அவர் வயது": the age is the deceased's, said with no "was". */
+const THEIRS = /\b(his|her)\b|उनकी|उनका|उसकी|उसका|\bunki\b|\bunka\b|\buski\b|\buska\b|அவர/;
+
+/** What the verdict comes to, to tell whether a correction changed it. */
+function verdictOf(a: Assessment): string {
+  return [a.headline, ...formsToFile(a), ...a.decisions.map((d) => `${d.scheme}:${d.verdict}`)].join("|");
+}
+
+const CORRECTION_CUE = /(नहीं|नही|गलत|गलती|सही|असल में|दरअसल|बदल|wrong|\bnot\b|\bno\b|\bwait\b|sorry|actually|correct|change|mistake|galat|galti|nahi|தவறு|இல்லை|இல்ல|மாத்த|மாற்ற)/;
 
 /** Hindi and Tamil put the "no" after what is ruled out ("रमेश नहीं"); English puts "not" before it ("not Ramesh"). */
 const NEG_AFTER_WORDS = new Set(["नहीं", "नही", "गलत", "galat", "nahi", "nahin", "wrong", "இல்லை", "இல்ல", "தவறு"].map(norm));
@@ -497,7 +578,16 @@ class Turn {
   }
 
   sayKey(key: CopyKey, vars: Record<string, string | number> = {}) {
-    this.utter(say(this.lang, key, vars));
+    const L = this.lang;
+    const base = { tollfree: tollFreeSentence(L, this.s.claim.state), ...vars };
+    // 14416 is five digits, under the run speechText reads one by one, so the voice gets it spelled out.
+    this.utter(say(L, key, { ...base, tm: TELE_MANAS }), speechText(say(L, key, { ...base, tm: digitsSpoken(TELE_MANAS, L) }), L));
+    if (uses(key, "tm")) this.helpline("telemanas");
+    if (uses(key, "tollfree") && !("tollfree" in vars)) this.helpline("tollfree");
+  }
+
+  private helpline(line: "tollfree" | "telemanas") {
+    if (!this.events.some((e) => e.type === "helpline" && e.line === line)) this.events.push({ type: "helpline", line, after: this.out.length });
   }
 
   set<K extends SlotKey>(key: K, value: ClaimData[K]) {
@@ -517,6 +607,21 @@ class Turn {
       this.reask();
       return;
     }
+    const gentle = this.s.gentle;
+    this.s.gentle = false;
+    if (this.s.pendingRestart) {
+      this.s.pendingRestart = false;
+      const yn = parseYesNo(t);
+      if (yn === true) return this.restart();
+      if (yn === false) {
+        this.sayKey("restart_kept");
+        this.reask();
+        return;
+      }
+      // Neither: they have moved on, so take what they said as usual.
+    }
+    if (this.offScript()) return;
+    if (this.s.verdictGiven && !this.s.confirm && this.lateCorrection()) return;
     if (this.s.step === "done" || this.s.step === "ended") {
       const faq = parseFaq(t);
       const nice = courtesy(t);
@@ -552,6 +657,13 @@ class Turn {
       this.answerFaq(faq, true);
       return;
     }
+    // "मेरे पास पासबुक नहीं है" before the passbook is asked for: noted now, so it is not asked again.
+    if (this.s.step !== "passbook" && this.s.passbookStatus !== "given" && has(t, PASSBOOK_WORDS) && has(t, NO_PASSBOOK) && !this.looksLikeAnswer()) {
+      this.s.passbookStatus = "declined";
+      this.sayKey("passbook_none_early");
+      this.reask();
+      return;
+    }
     // A correction may come with the answer ("नाम सुरेश है, और तारीख बीस नवंबर"): then take both.
     if (this.tryCorrection() && !this.looksLikeAnswer()) {
       // "It was not an accident": the open accident question no longer applies, so move on.
@@ -559,6 +671,8 @@ class Turn {
       else this.advance();
       return;
     }
+    // "skip" on its own is never an answer, not even a name.
+    if (saysSkip(t) && tokens(t).length <= 3) return this.skipAsked();
     const ok = this.fillStep(this.s.step);
     if (ok === "wait") return;
     if (ok) {
@@ -568,9 +682,101 @@ class Turn {
       this.skip(this.s.step);
       this.sayKey("skip_ok");
       this.advance();
+    } else if (saysSkip(t)) {
+      this.skipAsked();
+    } else if (gentle) {
+      // "ठीक है", "okay", a sigh after a care line: carry on, without "sorry, I didn't catch that".
+      if (this.isDone(this.s.step)) this.advance();
+      else {
+        this.sayKey("back_to");
+        this.reask();
+      }
     } else {
       this.retry();
     }
+  }
+
+  /**
+   * Lines about the person or the conversation, not the open question. True if handled.
+   *
+   * Care comes first, before anything is parsed as an answer. What was said alongside it at the opening
+   * (who died, when, how) is still written down, quietly, so nobody has to tell the story twice.
+   */
+  private offScript(): boolean {
+    const t = this.text;
+    const m = parseMeta(t);
+    if (!m) return false;
+    const ending = this.s.step === "done" || this.s.step === "ended";
+    switch (m.kind) {
+      case "self_harm":
+      case "distress":
+        if (this.s.step === "who" && this.looksLikeAnswer()) {
+          this.quietly(() => {
+            if (this.fillStep("who") === true) this.s.step = this.nextOpen() ?? "who";
+          });
+        }
+        this.sayKey(m.kind);
+        this.s.gentle = true;
+        return true;
+      case "frustrated":
+        // "बेकार है, मेरे पति का नाम सुरेश है": the answer matters more than the mood.
+        if (this.looksLikeAnswer()) return false;
+        this.sayKey("frustrated");
+        this.reask();
+        return true;
+      case "hearing":
+        if (this.looksLikeAnswer()) return false;
+        this.sayKey("hear_you");
+        this.reask();
+        return true;
+      case "human":
+        this.answerFaq("human", !ending);
+        return true;
+      case "restart":
+        if (!this.hasAnything()) {
+          this.reask();
+          return true;
+        }
+        this.s.pendingRestart = true;
+        this.sayKey("restart_confirm");
+        this.expectOverride = "yesno";
+        return true;
+      case "language":
+        this.s.lang = m.lang;
+        this.sayKey("lang_switched");
+        this.reask();
+        return true;
+    }
+  }
+
+  /** Runs a step's parser for what it writes down, and drops what it would have said. */
+  private quietly(fn: () => unknown) {
+    const said = this.out.length;
+    const events = this.events.length;
+    fn();
+    this.out.length = said;
+    this.events.length = events;
+    this.expectOverride = null;
+  }
+
+  /** The first question still open, without asking it. */
+  private nextOpen(): Step | null {
+    return ORDER.find((st) => this.applies(st) && !this.isDone(st)) ?? null;
+  }
+
+  /** Anything written yet that a restart would throw away. */
+  private hasAnything(): boolean {
+    const c = this.s.claim;
+    return !!c.deceasedRole || !!c.deceasedName || !!c.deathDate || !!c.cause || !!this.s.passbook || this.s.step !== "who";
+  }
+
+  /** "Start again", confirmed: a clean slate in the same language. */
+  private restart() {
+    const lang = this.lang;
+    this.s = initialState(lang);
+    this.sayKey("restart_done");
+    this.sayKey("ask_who");
+    this.events.push({ type: "restart" });
   }
 
   /** True if the utterance already answers the current question, so a stray "what"/"again" is not an interrupt. */
@@ -590,7 +796,26 @@ class Turn {
     }
   }
 
-  private retry() {
+  /**
+   * "skip": done, if the form can go without it; if not, say so, rather than "I didn't catch that". At the
+   * passbook it means going on without one; "continue anyway?" needs a yes or a no.
+   */
+  private skipAsked() {
+    if (this.s.step === "passbook") {
+      this.s.passbookStatus = "declined";
+      this.sayKey("no_passbook");
+      this.s.retries = 0;
+      return this.advance();
+    }
+    if (this.s.step === "continueAnyway") return this.retry();
+    if (!SKIPPABLE.has(this.s.step)) return this.retry("skip_needed");
+    this.skip(this.s.step);
+    this.s.retries = 0;
+    this.sayKey("skip_ok");
+    this.advance();
+  }
+
+  private retry(lead?: CopyKey) {
     this.s.retries++;
     if (this.s.retries > MAX_RETRIES && this.s.step !== "who" && this.s.step !== "passbook" && this.s.step !== "continueAnyway") {
       // Never trap a grieving family in a loop: the bank can fill a missing line by hand.
@@ -600,17 +825,24 @@ class Turn {
       this.advance();
       return;
     }
-    this.sayKey(this.s.retries === 1 ? "not_understood" : "say_again");
+    this.sayKey(lead ?? (this.s.retries === 1 ? "not_understood" : "say_again"));
     this.reask();
+    // The second miss: show the shape of an answer, and that typing works too.
+    const example = this.s.retries > 1 && !this.s.confirm ? RETRY_EXAMPLE[this.s.step]?.[this.lang] : undefined;
+    if (example) this.sayKey("retry_example", { example });
   }
 
   private skip(step: Step) {
     if (!this.s.skipped.includes(step)) this.s.skipped.push(step);
   }
 
-  private answerFaq(id: FaqId, resume: boolean) {
+  private answerFaq(id: FaqId, resume: boolean, vars: Record<string, string> = {}) {
     this.events.push({ type: "faq", id });
-    this.sayKey(`faq_${id}` as CopyKey);
+    if (id === "other_scheme" && !vars.scheme) {
+      const other = mentionsOtherScheme(this.text);
+      vars = { scheme: other ? OTHER_SCHEME_NAMES[other][this.lang] : say(this.lang, "that_scheme") };
+    }
+    this.sayKey(`faq_${id}` as CopyKey, vars);
     if (resume) {
       this.sayKey("back_to");
       this.reask();
@@ -647,8 +879,11 @@ class Turn {
         done.push(say(this.lang, "corrected_date", { date: formatSpoken(d, this.lang) }));
       }
     }
-    if (cue && !this.s.verdictGiven && step !== "age" && /(उम्र|आयु|umar|umr|\bage\b|\baged\b|வயது|வயசு)/i.test(norm(t))) {
-      const a = parts.map((p) => parseAge(p) ?? firstNumber(p, 1, 110)).filter((x): x is number => x != null).pop();
+    // "actually he was 39" says it with no word for age; parseAge reads that shape, a bare number it does not.
+    const ageWord = /(उम्र|आयु|umar|umr|\bage\b|\baged\b|வயது|வயசு)/i.test(norm(t));
+    if (cue && !this.s.verdictGiven && step !== "age") {
+      const ref = c.deathDate ? yearOf(c.deathDate) : yearOf(this.today);
+      const a = parts.map((p) => parseDeceasedAge(p, ref) ?? (ageWord ? firstNumber(p, 1, 110) : null)).filter((x): x is number => x != null).pop();
       if (a != null && a !== c.deceasedAge) {
         this.set("deceasedAge", a);
         done.push(say(this.lang, "corrected_age", { n: a }));
@@ -656,9 +891,10 @@ class Turn {
     }
     // "पता नहीं" at the cause question, then "डॉक्टर ने बोला हार्ट अटैक" later; or "accident नहीं था, बीमारी थी".
     // Only a change between an accident and not, so "पासबुक एक्सीडेंट में खो गई" does not turn a road
-    // accident into "other accident".
+    // accident into "other accident"; and never from a clause about the passbook, so it does not turn
+    // an illness into an accident either.
     if (!this.s.verdictGiven && step !== "cause" && (cue || c.cause === "unknown")) {
-      const clause = parts.filter((p) => !!parseCause(p)).pop();
+      const clause = parts.filter((p) => !!parseCause(p) && !has(p, PASSBOOK_WORDS)).pop();
       const k = clause ? parseCause(clause) : null;
       if (k && k !== c.cause && (!c.cause || c.cause === "unknown" || isAccident(k) !== isAccident(c.cause))) {
         if (isAccident(c.cause) && !isAccident(k)) {
@@ -675,6 +911,61 @@ class Turn {
     return true;
   }
 
+  /**
+   * "no, the date was 21 November", "wait, his age was 39": said after the verdict, even once the form is
+   * ready. Both facts decide the verdict, so the change is taken and, if the verdict changes with it, the
+   * verdict is given again. Needs a correction cue and a word for which fact it is, because at the later
+   * questions numbers are answers (PIN, phone, account); and no age at the questions whose ages are the
+   * nominee's or the speaker's.
+   */
+  private lateCorrection(): boolean {
+    const t = this.text;
+    const c = this.s.claim;
+    const step = this.s.step;
+    if (!CORRECTION_CUE.test(norm(t))) return false;
+    const parts = keptClauses(t);
+    let date: ISODate | null = null;
+    let age: number | null = null;
+    // The date of the death, not another one: "21 नवंबर को cremation हुआ" at the papers question is not.
+    const dateWord = /(तारीख|tarikh|\bdate\b|தேதி)/i.test(norm(t));
+    if (dateWord || (mentionsMonth(t) && (saysDeath(t) || tokens(t).length <= 6))) {
+      const d = parts.map((p) => parseDate(p, this.today)).filter((x): x is ISODate => !!x).pop();
+      if (d && d !== c.deathDate && cmp(d, this.today) <= 0) date = d;
+    }
+    if (!OTHERS_AGE_AT.has(step)) {
+      const ref = yearOf(date ?? c.deathDate ?? this.today);
+      const ageWord = /(उम्र|आयु|umar|umr|\bage\b|\baged\b|வயது|வயசு)/i;
+      const a = parts.map((p) => parseDeceasedAge(p, ref) ?? (ageWord.test(norm(p)) && THEIRS.test(norm(p)) ? firstNumber(p, 1, 110) : null)).filter((x): x is number => x != null).pop();
+      if (a != null && a !== c.deceasedAge) age = a;
+    }
+    if (date == null && age == null) return false;
+    const before = verdictOf(currentAssessment(this.s, this.today));
+    if (date != null) {
+      this.set("deathDate", date);
+      if (c.accidentSameDay) this.set("accidentDate", date);
+      this.sayKey("corrected_date", { date: formatSpoken(date, this.lang) });
+    }
+    if (age != null) {
+      this.set("deceasedAge", age);
+      this.sayKey("corrected_age", { n: age });
+    }
+    if (verdictOf(currentAssessment(this.s, this.today)) !== before) {
+      this.sayKey("verdict_changed");
+      this.s.verdictGiven = false;
+      // advance() walks from the first question, past every answered one, to the verdict and on.
+      if (step === "done" || step === "ended" || step === "continueAnyway") this.s.step = "who";
+      this.advance();
+    } else if (step === "done") {
+      this.sayKey("form_updated");
+      this.events.push({ type: "updated" });
+    } else if (step === "ended") {
+      this.sayKey("ended_again");
+    } else {
+      this.reask();
+    }
+    return true;
+  }
+
   // ------------------------------------------------------------------ slot filling
 
   /** Returns true when the step's slot was filled, "wait" when it asked a follow-up itself. */
@@ -684,15 +975,51 @@ class Turn {
     const h = this.hints;
     switch (step) {
       case "who": {
+        // "पापा ICU में हैं", "my husband is missing": no death, so no claim form yet. Said kindly, with
+        // what the scheme rules say about it, and a way back in case Aasra misheard. A drowning with no
+        // body found is still a death story, so "missing" needs no cause in the same breath.
+        const not = notADeath(t);
+        if (not === "alive" || (not === "missing" && !parseCause(t))) {
+          this.sayKey(not === "alive" ? "alive_note" : "missing_note");
+          this.answerFaq(not === "alive" ? "disability" : "missing", false);
+          this.sayKey("offramp_misheard");
+          return "wait";
+        }
         const r = parseDeceasedRole(t) ?? (h.deceasedRole ? { role: h.deceasedRole, relation: h.relation ?? null, matched: "" } : null);
-        if (!r) return false;
+        if (!r) {
+          const other = mentionsOtherScheme(t);
+          if (other && !saysDeath(t)) {
+            this.answerFaq("other_scheme", false, { scheme: OTHER_SCHEME_NAMES[other][this.lang] });
+            this.sayKey("ask_who");
+            return "wait";
+          }
+          if (saysDeath(t) || parseCause(t)) {
+            // "वो चले गए, बीस नवंबर को, ट्रक ने टक्कर मार दी": the whole story, except who. Keep all of
+            // it, and ask only that.
+            this.takeDate();
+            this.takeCause();
+            const age = parseDeceasedAge(t);
+            if (age != null) this.set("deceasedAge", age);
+            const n = parseNameParts(t, { lead: true });
+            if (n) {
+              this.set("deceasedName", n.latin);
+              this.s.spokenName = n.spoken;
+            }
+            if (n) this.sayKey("who_was_name", { name: n.spoken ?? n.latin });
+            else this.sayKey("who_need");
+            return "wait";
+          }
+          return false;
+        }
         this.set("deceasedRole", r.role);
         if (r.relation) this.set("relation", r.relation);
+        // "मेरे पति और बेटे दोनों": one form per person. Start with the first, and say so.
+        if ("others" in r && r.others?.length) this.sayKey("multi_death", { n: ROLE_PHRASE[this.lang][r.role] });
         // Aasra invites the whole story at once: who, name, date, what happened, when, where, age.
         this.takeName(r.matched || null, false);
         this.takeDate();
         this.takeCause();
-        const age = parseAge(t);
+        const age = parseDeceasedAge(t);
         if (age != null) this.set("deceasedAge", age);
         const accident = isAccident(this.s.claim.cause);
         if (accident && this.s.claim.deathDate && saysSameDay(t)) {
@@ -704,6 +1031,7 @@ class Turn {
         const place = accident ? (h.accidentPlace?.trim() || parseStoryPlace(t)) : null;
         if (place) this.set("accidentPlace", place);
         this.recap(place && !h.accidentPlace ? storyPlaceClause(t) : place);
+        this.careForCause();
         return true;
       }
       case "name":
@@ -714,6 +1042,14 @@ class Turn {
           if (dateNeedsReadback(t, this.today)) this.sayKey("date_heard", { date: formatSpoken(this.s.claim.deathDate!, this.lang) });
           return true;
         }
+        // "5 January 2027": a slip of the year, most likely. Say what was heard, and ask again.
+        const heard = parseDate(t, this.today);
+        if (heard && cmp(heard, this.today) > 0 && this.s.retries < MAX_RETRIES) {
+          this.s.retries++;
+          this.sayKey("date_future", { date: formatSpoken(heard, this.lang) });
+          this.reask();
+          return "wait";
+        }
         if (saysVagueTime(t) && this.s.retries < MAX_RETRIES) {
           this.s.retries++;
           this.sayKey("date_need_exact");
@@ -723,7 +1059,23 @@ class Turn {
         return false;
       }
       case "cause": {
-        if (this.takeCause()) return true;
+        // After "how was it taken?": an accident only if the family says so ("while spraying", "by mistake").
+        if (this.s.poisonAsked && has(t, ACCIDENTAL_POISON) && !parseCause(t)) {
+          this.set("cause", "other_accident");
+          this.set("accidentNature", "Accidental poisoning");
+          this.set("causeText", "Accidental poisoning");
+          return true;
+        }
+        if (this.takeCause()) {
+          this.careForCause();
+          return true;
+        }
+        // "Poison" alone can be an accident, a suicide or a crime; it is never guessed. Asked once, gently.
+        if (has(t, POISON) && !this.s.poisonAsked) {
+          this.s.poisonAsked = true;
+          this.sayKey("cause_poison");
+          return "wait";
+        }
         if (saysDontKnow(t)) {
           this.set("cause", "unknown");
           return true;
@@ -732,16 +1084,28 @@ class Turn {
       }
       case "accidentWhen": {
         const time = parseTime(t);
+        const back = c.deathDate ? parseDaysBefore(t) : null;
         if (saysSameDay(t)) {
           this.set("accidentSameDay", true);
           this.set("accidentDate", c.deathDate);
+        } else if (back != null) {
+          // "the day before", "दो दिन पहले": counted back from the death, and said back in full.
+          const d = addDays(c.deathDate!, -back);
+          this.set("accidentDate", d);
+          this.set("accidentSameDay", false);
+          this.sayKey("date_heard", { date: formatSpoken(d, this.lang) });
         } else {
           const d = parseDate(t, this.today);
           if (d && (!c.deathDate || cmp(d, c.deathDate) <= 0)) {
             this.set("accidentDate", d);
             this.set("accidentSameDay", d === c.deathDate);
           } else if (!time) {
-            return false;
+            if (!saysDontKnow(t)) return false;
+            // Not known: false leaves the form's accident date blank, where null would print the death date.
+            this.set("accidentSameDay", false);
+            this.skip("accidentWhen");
+            this.sayKey("accident_when_unknown");
+            return true;
           } else {
             // Only a time: assume the same day, which is what people mean when they skip the date.
             this.set("accidentSameDay", true);
@@ -759,14 +1123,14 @@ class Turn {
         return true;
       }
       case "age": {
-        const a = parseAge(t) ?? firstNumber(t, 1, 110) ?? (h.deceasedAge && h.deceasedAge > 0 && h.deceasedAge < 111 ? h.deceasedAge : null);
+        const a = parseDeceasedAge(t, c.deathDate ? yearOf(c.deathDate) : yearOf(this.today)) ?? firstNumber(t, 1, 110) ?? (h.deceasedAge && h.deceasedAge > 0 && h.deceasedAge < 111 ? h.deceasedAge : null);
         if (a == null) return false;
         this.set("deceasedAge", a);
         return true;
       }
       case "passbook": {
         const yn = parseYesNo(t);
-        if (yn === false || /(नहीं है|नहीं मिल|खो गई|no passbook|lost|இல்லை)/i.test(t)) {
+        if (yn === false || has(t, NO_PASSBOOK)) {
           this.s.passbookStatus = "declined";
           this.sayKey("no_passbook");
           return true;
@@ -828,15 +1192,38 @@ class Turn {
         return "wait";
       }
       case "claimantRole": {
-        if (saysNomineePredeceased(t)) {
+        if (this.s.pendingNomineeMinor) {
+          const a = parseAge(t) ?? firstNumber(t, 0, 110);
+          const minor = a != null ? a < 18 : parseYesNo(t);
+          if (minor == null) return false;
+          const role = this.s.pendingNomineeMinor;
+          this.s.pendingNomineeMinor = null;
+          return this.nomineeIs(role, "mine", minor, a);
+        }
+        // "the nominee was my mother-in-law, she died last year"
+        const rel = parseNomineeRelative(t);
+        // Not the deceased ("my husband made me the nominee"), and not the speaker ("his wife", from the wife).
+        const relOther = rel && !(rel.whose === "mine" && rel.role === c.deceasedRole) && !(rel.whose === "theirs" && rel.role === c.relation) ? rel : null;
+        if (saysNomineePredeceased(t) || (relOther && saysDeath(t) && has(t, BEFORE_THIS_DEATH))) {
           this.set("nomineePredeceased", true);
           this.set("claimantRole", "legal_heir");
           this.sayKey("legal_heir_note");
           return true;
         }
-        const role = parseClaimantRole(t) ?? (h.claimantRole ?? null);
+        const role = parseClaimantRole(t) ?? (saysNotNominee(t) ? null : (h.claimantRole ?? null));
+        // "my son, he is 12", "not me, my brother-in-law", "no, my son is the nominee"
+        if (relOther && role !== "appointee" && role !== "legal_heir") {
+          const a = parseAge(t);
+          const child = relOther.role === "son" || relOther.role === "daughter";
+          if (a == null && child && relOther.whose === "mine") {
+            this.s.pendingNomineeMinor = relOther.role;
+            this.sayKey("ask_nominee_minor");
+            return "wait";
+          }
+          return this.nomineeIs(relOther.role, relOther.whose, a != null && a < 18, a);
+        }
         if (!role) {
-          if (parseYesNo(t) === false && !this.s.askedNomineeWho) {
+          if ((parseYesNo(t) === false || saysNotNominee(t)) && !this.s.askedNomineeWho) {
             this.s.askedNomineeWho = true;
             this.sayKey("ask_who_nominee");
             return "wait";
@@ -860,24 +1247,48 @@ class Turn {
         return true;
       }
       case "claimantName": {
-        const n = parseNameParts(t);
+        // "मेरा नाम सुनीता है, मेरे पति रमेश थे": the speaker's own name, not the one after "पति".
+        const n = parseNameParts(t, { self: !this.s.nomineeOther });
         const name = (h.claimantName && h.claimantName.trim()) || n?.latin || null;
         if (!name) return false;
         this.set("claimantName", name);
         // "मेरा नाम सुनीता देवी है, उम्र बयालीस साल", "This is Anand speaking, I am 28"
-        const age = parseAge(t) ?? parseSelfAge(t);
+        // Under 18 only from "I am 16", "सोलह साल की हूँ": in "शादी को 12 साल हुए" the number is not an age.
+        const own = this.s.nomineeOther || this.s.minorSpeaker ? null : parseSelfAge(t, yearOf(this.today));
+        if (own != null && own < 18) return this.nomineeUnder18(own);
+        const age = own ?? parseAge(t);
         if (age != null && age >= 18) this.set("claimantAge", age);
         return true;
       }
       case "claimantAge": {
-        const a = parseAge(t) ?? firstNumber(t, 18, 110) ?? (h.claimantAge && h.claimantAge >= 18 ? h.claimantAge : null);
+        // "I am 16", "सोलह साल की हूँ": a minor nominee, so an adult signs for them.
+        const own = this.s.nomineeOther || this.s.minorSpeaker ? null : parseSelfAge(t, yearOf(this.today));
+        const a = own ?? parseAge(t, yearOf(this.today)) ?? firstNumber(t, 1, 110) ?? (h.claimantAge && h.claimantAge >= 18 ? h.claimantAge : null);
         if (a == null) return false;
+        if (a < 18 && !this.s.minorSpeaker) return this.nomineeUnder18(a);
         this.set("claimantAge", a);
         return true;
       }
       case "mobile": {
         const m = parseMobile(t);
-        if (!m) return false;
+        if (!m) {
+          if (has(t, NO_PHONE)) {
+            this.skip("mobile");
+            this.sayKey("mobile_none");
+            return true;
+          }
+          // "9876543": say how many digits were heard, so a dropped digit is found, not guessed.
+          const d = spokenDigits(t);
+          if (d.length >= 5 && d.length <= 13 && this.s.retries < MAX_RETRIES) {
+            this.s.retries++;
+            this.utter(
+              say(this.lang, "mobile_count", { n: d.length, spoken: d }),
+              say(this.lang, "mobile_count", { n: d.length, spoken: readBackDigits(d, this.lang, 5) }),
+            );
+            return "wait";
+          }
+          return false;
+        }
         this.askConfirm("mobile", m);
         return "wait";
       }
@@ -888,6 +1299,14 @@ class Turn {
           this.set("payeeBank", c.deceasedBank);
           if (pb.ifsc && !/(दूसरी|अलग|other|different|வேறு)/i.test(t)) this.set("payeeIfsc", pb.ifsc);
         }
+        if (has(t, NO_ACCOUNT)) {
+          for (const st of ["payeeAccount", "payeeBank", "payeeIfsc"] as const) this.skip(st);
+          this.sayKey("payee_no_account");
+          return true;
+        }
+        // "HDFC bank", "my account is in SBI, number ...": the bank, said with or before the number.
+        const bank = !c.payeeBank ? parseBank(t) : null;
+        if (bank) this.set("payeeBank", bank);
         const d = parseAccount(t);
         if (!d) {
           if (c.payeeBank && this.s.claim.payeeBank !== this.before.payeeBank) {
@@ -926,6 +1345,59 @@ class Turn {
       default:
         return false;
     }
+  }
+
+  /**
+   * The nominee whose name was just given turns out to be under 18. The form then names them as the minor
+   * nominee and an adult signs as appointee: the speaker, if the nominee is someone else; another adult,
+   * if the speaker is the minor. A minor legal heir has no appointee line, so only the note is said.
+   */
+  private nomineeUnder18(age: number): true {
+    const c = this.s.claim;
+    if (c.claimantRole === "legal_heir") {
+      this.set("claimantAge", age);
+      this.sayKey("minor_heir_note");
+      return true;
+    }
+    this.set("claimantRole", "appointee");
+    this.set("minorNomineeName", c.claimantName ?? null);
+    this.set("minorNomineeAge", age);
+    this.set("claimantName", null);
+    this.set("claimantAge", null);
+    if (this.s.nomineeOther) {
+      this.s.nomineeOther = false;
+      this.sayKey("appointee_note");
+    } else {
+      this.s.minorSpeaker = true;
+      this.sayKey("minor_speaker");
+    }
+    return true;
+  }
+
+  /**
+   * The nominee is a relative the speaker named. A minor: the speaker claims as guardian. An adult: the
+   * claim is in the nominee's name and they sign it, so the questions after this ask for their details.
+   */
+  private nomineeIs(role: DeceasedRole, whose: "mine" | "theirs", minor: boolean, age: number | null): true {
+    if (minor) {
+      this.set("claimantRole", "appointee");
+      if (age != null) this.set("minorNomineeAge", age);
+      this.sayKey("appointee_note");
+      return true;
+    }
+    this.set("claimantRole", "nominee");
+    this.s.nomineeOther = true;
+    // The form asks the claimant's relation to the deceased: the nominee's now, never the speaker's.
+    this.set("relation", nomineeRelation(role, whose, this.s.claim.relation, this.s.claim.deceasedRole));
+    this.sayKey("nominee_other_note");
+    return true;
+  }
+
+  /** After a suicide, once: a line about Tele-MANAS, for whoever is left carrying it. */
+  private careForCause() {
+    if (this.s.claim.cause !== "suicide" || this.s.careNoted) return;
+    this.s.careNoted = true;
+    this.sayKey("suicide_care");
   }
 
   /** After the story: say back what was written, so the family hears that they were understood. */
@@ -977,7 +1449,9 @@ class Turn {
   }
 
   private takeCause(text = this.text): boolean {
-    const cause: CauseKind | null = parseCause(text) ?? (this.hints.cause && this.hints.cause !== "unknown" ? this.hints.cause : null);
+    // Suicide rules out PMSBY, so it is taken only from the family's own words, never from a model hint.
+    const hinted = this.hints.cause && this.hints.cause !== "unknown" && this.hints.cause !== "suicide" ? this.hints.cause : null;
+    const cause: CauseKind | null = parseCause(text) ?? hinted;
     if (!cause) return false;
     this.set("cause", cause);
     if (isAccident(cause)) {
@@ -994,7 +1468,7 @@ class Turn {
     return true;
   }
 
-  private takeDocs(): boolean {
+  private takeDocs(): boolean | "wait" {
     const route = this.primaryRoute();
     const t = this.text;
     const parsed = parseDocs(t);
@@ -1008,7 +1482,15 @@ class Turn {
     // A bare "yes" to "do you have the hospital record?" means the one item asked about.
     if (!parsed.have.length && !parsed.missing.length && !parsed.all) {
       if (yn === true && routeDocs.length === 1) have.add(routeDocs[0]);
-      else if (yn == null && !saysDontKnow(t)) return false;
+      else if (yn == null && !saysDontKnow(t)) {
+        // "Aadhaar" alone: the second half of the question, answered first. Keep it, ask for the papers.
+        const id = parseKyc(t);
+        if (!id) return false;
+        this.set("kycDoc", id);
+        this.sayKey("ack");
+        this.reask();
+        return "wait";
+      }
     }
     // "मृत्यु प्रमाण पत्र, एफआईआर और मेरा आधार कार्ड है": the ID card often comes in the same breath.
     const kyc = parseKyc(t) ?? this.hints.kycDoc ?? null;
@@ -1050,6 +1532,15 @@ class Turn {
       this.reask();
       return;
     }
+    // "HDFC" while the account number is being checked: the bank it is at. Take it, then ask again.
+    const bank = conf.slot === "payeeAccount" && !this.s.claim.payeeBank ? parseBank(t) : null;
+    if (bank) {
+      this.set("payeeBank", bank);
+      this.sayKey("bank_noted", { bank: bankSpoken(bank, this.lang) });
+      const { caption, spoken } = readback(conf.slot, conf.value, this.lang);
+      this.utter(say(this.lang, "confirm_digits", { spoken: caption }), say(this.lang, "confirm_digits", { spoken }));
+      return;
+    }
     this.sayKey("yes_no_hint");
     const { caption, spoken } = readback(conf.slot, conf.value, this.lang);
     this.utter(say(this.lang, "confirm_digits", { spoken: caption }), say(this.lang, "confirm_digits", { spoken }));
@@ -1079,9 +1570,13 @@ class Turn {
   // ------------------------------------------------------------------ passbook and verdict
 
   acceptPassbook(pb: Passbook) {
+    // A photo can come at any point: before Aasra asks for it, or after the verdict (a better photo, or
+    // the passbook found later). Early, it is kept for the verdict; late, the verdict is worked out again.
+    const early = !this.s.verdictGiven && ORDER.indexOf(this.s.step) < ORDER.indexOf("passbook");
+    const again = this.s.verdictGiven;
     this.s.passbook = pb;
     this.s.passbookStatus = "given";
-    this.sayKey("passbook_seen");
+    this.sayKey(early ? "passbook_kept" : "passbook_seen");
     const c = this.s.claim;
     if (pb.holderName) {
       const holder = titleCase(pb.holderName);
@@ -1104,7 +1599,16 @@ class Turn {
       if (parts.state) this.set("state", parts.state);
       if (parts.pin) this.set("pin", parts.pin);
     }
-    if (this.s.step === "passbook") this.advance();
+    if (this.s.step === "passbook") return this.advance();
+    if (early) return this.reask();
+    if (again) {
+      this.s.verdictGiven = false;
+      this.s.includeDoubtful = false;
+      this.s.forms = [];
+      this.s.confirm = null;
+      this.s.step = "passbook";
+      this.advance();
+    }
   }
 
   private giveVerdict() {
@@ -1135,6 +1639,8 @@ class Turn {
       const cause = CAUSE_SPOKEN[this.s.claim.cause ?? "other_accident"]?.[L] ?? "";
       if (eligible.length === 2) {
         this.sayKey("v_amount_both", { cause, total: lakh(a.totalLikely, L) });
+      } else if (eligible[0].scheme === "PMJJBY" && dec("PMSBY").reasons.some((r) => r.code === "suicide_excluded")) {
+        this.sayKey("v_amount_pmjjby_suicide");
       } else if (eligible[0].scheme === "PMJJBY" && dec("PMSBY").reasons.some((r) => r.code === "not_accident")) {
         this.sayKey("v_amount_pmjjby_only");
       } else {
@@ -1146,9 +1652,9 @@ class Turn {
         if (other.verdict === "premium_missed") this.sayOtherMissed([other]);
       }
       if (eligible.some((d) => d.reasons.some((r) => r.code === "lien_accident_ok"))) this.sayKey("v_lien_accident");
-      for (const d of checkBank) this.sayKey("v_check_bank", { scheme: SCHEME_SPOKEN[d.scheme][L] });
+      for (const d of checkBank) this.sayCheckBank(d);
     } else if (a.headline === "ask_bank_first") {
-      for (const d of checkBank) this.sayKey("v_check_bank", { scheme: SCHEME_SPOKEN[d.scheme][L] });
+      for (const d of checkBank) this.sayCheckBank(d);
       for (const d of a.decisions.filter((x) => x.verdict === "not_payable" || x.verdict === "unlikely")) {
         this.sayKey("v_other_not", { scheme: SCHEME_SPOKEN[d.scheme][L], why: this.why(d.reasons.map((r) => r.code), d.scheme) });
       }
@@ -1176,6 +1682,16 @@ class Turn {
       this.sayOtherMissed(a.decisions.filter((x) => x.verdict === "premium_missed"));
     }
     if (a.lateNote) this.noteLate();
+  }
+
+  /** A scheme the bank has to confirm. An age at the cap says why, so it never sounds like a sure thing. */
+  private sayCheckBank(d: SchemeDecision) {
+    const L = this.lang;
+    if (d.reasons.some((r) => r.code === "age_boundary")) {
+      this.sayKey("v_check_bank_age", { scheme: SCHEME_SPOKEN[d.scheme][L], cap: SCHEME_INFO[d.scheme].coverEndsAtAge });
+    } else {
+      this.sayKey("v_check_bank", { scheme: SCHEME_SPOKEN[d.scheme][L] });
+    }
   }
 
   /** The passbook's facts about a premium the bank did not take, then what to ask the bank in writing. */
@@ -1241,7 +1757,9 @@ class Turn {
 
   private why(codes: string[], scheme: Scheme): string {
     const L = this.lang;
+    if (codes.includes("suicide_excluded")) return say(L, "why_suicide");
     if (codes.includes("not_accident")) return say(L, "why_not_accident");
+    if (codes.includes("age_below_entry")) return say(L, "why_too_young", { scheme: SCHEME_SPOKEN[scheme][L] });
     if (codes.includes("lien")) return say(L, "why_lien");
     if (codes.includes("age_cap")) return say(L, "why_age", { scheme: SCHEME_SPOKEN[scheme][L], cap: scheme === "PMSBY" ? 70 : 55 });
     if (codes.includes("cover_not_started")) return say(L, "why_not_started");
@@ -1361,6 +1879,7 @@ class Turn {
     if (st === "continueAnyway") {
       return this.sayKey(currentAssessment(this.s, this.today).headline === "ask_in_writing" ? "offer_missed" : "offer_continue");
     }
+    if (st === "claimantRole" && this.s.pendingNomineeMinor) return this.sayKey("ask_nominee_minor");
     if (st === "claimantRole" && this.s.askedNomineeWho) return this.sayKey("ask_who_nominee");
     this.ask(st);
   }
@@ -1401,12 +1920,13 @@ class Turn {
       case "minorNominee":
         return this.sayKey("ask_minorNominee");
       case "claimantName":
-        return this.sayKey("ask_claimantName");
+        return this.sayKey(this.s.minorSpeaker ? "ask_guardianName" : this.s.nomineeOther ? "ask_claimantName_other" : "ask_claimantName");
       case "claimantAge":
-        return this.sayKey("ask_claimantAge");
+        return this.sayKey(this.s.minorSpeaker ? "ask_guardianAge" : this.s.nomineeOther ? "ask_claimantAge_other" : "ask_claimantAge");
       case "mobile":
-        return this.sayKey("ask_mobile");
+        return this.sayKey(this.s.nomineeOther ? "ask_mobile_other" : "ask_mobile");
       case "payeeAccount":
+        if (this.s.nomineeOther) return this.sayKey("ask_payeeAccount_other");
         if (pb && c.deceasedBank) {
           const where = c.deceasedBranch ? say(L, "branch_of", { bank: bankSpoken(c.deceasedBank, L), branch: c.deceasedBranch }) : bankSpoken(c.deceasedBank, L);
           return this.sayKey("ask_payeeAccount_same", { where });
@@ -1417,7 +1937,7 @@ class Turn {
       case "payeeIfsc":
         return this.sayKey("ask_payeeIfsc");
       case "kyc":
-        return this.sayKey("ask_kyc");
+        return this.sayKey(this.s.nomineeOther ? "ask_kyc_other" : "ask_kyc");
       case "docs": {
         const route = this.primaryRoute();
         if (route) {
@@ -1497,6 +2017,23 @@ class Turn {
 function composeAddress(c: ClaimData): string {
   const parts = [c.village && `Vill ${c.village}`, c.district && `Dist ${c.district}`, c.state, c.pin && `PIN ${c.pin}`].filter(Boolean);
   return parts.join(", ");
+}
+
+/**
+ * The nominee's relation to the deceased, from who the speaker said they are. Only where it follows:
+ * "my son" from the widow is the deceased's son; "my mother" from a son whose father died is the wife.
+ * Otherwise null, and the form leaves the line for the bank rather than print a guess.
+ */
+function nomineeRelation(role: DeceasedRole, whose: "mine" | "theirs", speaker: Relation | null, deceased: DeceasedRole | null): Relation | null {
+  const direct: Partial<Record<DeceasedRole, Relation>> = { husband: "husband", wife: "wife", son: "son", daughter: "daughter", father: "father", mother: "mother", brother: "brother", sister: "sister" };
+  if (whose === "theirs") return direct[role] ?? null;
+  const spouse = speaker === "wife" || speaker === "husband";
+  const child = speaker === "son" || speaker === "daughter" || speaker === "child";
+  if (spouse && (role === "son" || role === "daughter")) return role;
+  if (child && role === "mother" && deceased === "father") return "wife";
+  if (child && role === "father" && deceased === "mother") return "husband";
+  if (child && (role === "brother" || role === "sister") && (deceased === "father" || deceased === "mother")) return role === "brother" ? "son" : "daughter";
+  return null;
 }
 
 function readback(slot: ConfirmSlot, value: string, lang: Lang): { caption: string; spoken: string } {

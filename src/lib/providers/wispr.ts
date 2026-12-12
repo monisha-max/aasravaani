@@ -23,7 +23,7 @@ export function wisprConfigured(): boolean {
   return !!(process.env.WISPR_API_KEY?.trim() && process.env.WISPR_API_URL?.trim());
 }
 
-export async function wisprTranscribe(audio: Blob, lang: Lang, question: string, keyterms: string[]): Promise<Transcript> {
+export async function wisprTranscribe(audio: Blob, lang: Lang, question: string, keyterms: string[], timeoutMs = 20_000): Promise<Transcript> {
   const apiKey = process.env.WISPR_API_KEY?.trim();
   const url = process.env.WISPR_API_URL?.trim();
   if (!apiKey || !url) throw new NotConfigured("Wispr Flow");
@@ -42,7 +42,7 @@ export async function wisprTranscribe(audio: Blob, lang: Lang, question: string,
         textbox_contents: { before_text: question.slice(-500), selected_text: "", after_text: "" },
       },
     }),
-  }, 20_000);
+  }, timeoutMs);
   if (!res.ok) throw await upstreamFailure("wispr", res);
   // The playground reads either `{ text }` or `{ body: { llm_text, asr_text }, final: boolean }`.
   const top = (await res.json()) as Record<string, unknown>;

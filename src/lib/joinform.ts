@@ -12,6 +12,8 @@
  */
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { rupees, SCHEME_INFO } from "./rules";
+import { tollFreePrinted } from "./helpline";
+import { drawFooter } from "./pdffooter";
 import { pdfSafe } from "./translit";
 import type { Scheme } from "./types";
 import type { JoinFieldId, JoinValues } from "./joinvalues";
@@ -136,6 +138,8 @@ export interface JoinCover {
   /** Cover year the joining premium buys, e.g. "to 31/05/2027". */
   coverTo: string;
   lienNote: boolean;
+  /** The joiner's state, for the right Jan Suraksha toll-free number. */
+  state?: string | null;
 }
 
 export async function fillJoinForm(template: Uint8Array, scheme: Scheme, values: JoinValues, cover?: JoinCover): Promise<Uint8Array> {
@@ -264,6 +268,5 @@ function drawCover(page: PDFPage, font: PDFFont, bold: PDFFont, scheme: Scheme, 
     size: 9,
     color: rgb(0.42, 0.13, 0.13),
   });
-  page.drawText("Helpline: 1800-180-1111 / 1800-110-001 (national toll-free). jansuraksha.gov.in", { x: L, y: 40, size: 8.5, font, color: rgb(0.35, 0.35, 0.35) });
-  page.drawText("AasraVaani is a helper, not the bank or the insurer. The bank enrols you.", { x: L, y: 28, size: 8.5, font, color: rgb(0.35, 0.35, 0.35) });
+  drawFooter(page, font, [...tollFreePrinted(c.state), "AasraVaani is a helper, not the bank or the insurer. The bank enrols you."], L);
 }

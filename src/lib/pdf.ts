@@ -9,6 +9,8 @@ import { DASH_LIFT, FORM_MAP, ON_DASHES, PAGE_H, type FieldId } from "./formmap"
 import type { FormValues } from "./fill";
 import type { DocItem, DocRoute } from "./rules";
 import type { Scheme } from "./types";
+import { tollFreePrinted } from "./helpline";
+import { drawFooter } from "./pdffooter";
 import { pdfSafe } from "./translit";
 
 const INK = rgb(0.05, 0.16, 0.42); // ballpoint blue, so filled values stand out from the print
@@ -33,6 +35,8 @@ export interface CoverSheet {
   items: DocItem[];
   notes: string[];
   preparedOn: string;
+  /** The family's state, for the right Jan Suraksha toll-free number. */
+  state?: string | null;
   /** Printed as page 2, right after the cover sheet. */
   questions?: BankQuestions;
 }
@@ -61,7 +65,7 @@ export async function fillOfficialForm(template: Uint8Array, scheme: Scheme, val
 
   if (cover) {
     drawCover(doc.insertPage(0, A4), font, bold, cover);
-    if (cover.questions) drawQuestions(doc.insertPage(1, A4), font, bold, cover.scheme, cover.questions, cover.preparedOn);
+    if (cover.questions) drawQuestions(doc.insertPage(1, A4), font, bold, cover.scheme, cover.questions, cover.preparedOn, cover.state);
   }
   return doc.save();
 }
@@ -148,15 +152,14 @@ function drawCover(page: PDFPage, font: PDFFont, bold: PDFFont, c: CoverSheet) {
   w.y -= 8;
   line("Before signing: read every blue entry. If anything is wrong, strike it out, write the correct value beside it and sign next to the change.", { size: 9, color: rgb(0.42, 0.13, 0.13) });
 
-  page.drawText("Helpline: 1800-180-1111 / 1800-110-001 (national toll-free). State-wise numbers: jansuraksha.gov.in", { x: L, y: 40, size: 8.5, font, color: rgb(0.35, 0.35, 0.35) });
-  page.drawText("AasraVaani is a helper, not the insurer. The bank and insurer decide the claim.", { x: L, y: 28, size: 8.5, font, color: rgb(0.35, 0.35, 0.35) });
+  drawFooter(page, font, [...tollFreePrinted(c.state), "AasraVaani is a helper, not the insurer. The bank and insurer decide the claim."]);
 }
 
 /**
  * Page 2 when the renewal premium was not taken: the passbook facts, three questions, and lines for the
  * branch to answer and sign. A dated, signed answer is what the family can take further if they need to.
  */
-function drawQuestions(page: PDFPage, font: PDFFont, bold: PDFFont, scheme: Scheme, q: BankQuestions, preparedOn: string) {
+function drawQuestions(page: PDFPage, font: PDFFont, bold: PDFFont, scheme: Scheme, q: BankQuestions, preparedOn: string, state?: string | null) {
   const w = writer(page, font);
   const grey = rgb(0.35, 0.35, 0.35);
   header(page, bold, `AasraVaani  |  Questions for the branch (${scheme})`);
@@ -191,8 +194,11 @@ function drawQuestions(page: PDFPage, font: PDFFont, bold: PDFFont, scheme: Sche
   w.rule(L, 300);
   page.drawText(`${q.from ? pdfSafe(q.from) + ", " : ""}signature and date`, { x: L, y: w.y + 12, size: 8.5, font, color: grey });
 
-  page.drawText("Keep a copy of this page with the branch's answer. Helpline: 1800-180-1111 / 1800-110-001.", { x: L, y: 40, size: 8.5, font, color: grey });
-  page.drawText("AasraVaani is a helper, not the insurer. The bank and insurer decide the claim.", { x: L, y: 28, size: 8.5, font, color: grey });
+  drawFooter(page, font, [
+    "Keep a copy of this page with the branch's answer.",
+    ...tollFreePrinted(state),
+    "AasraVaani is a helper, not the insurer. The bank and insurer decide the claim.",
+  ]);
 }
 
 function wrap(text: string, font: PDFFont, size: number, maxW: number): string[] {

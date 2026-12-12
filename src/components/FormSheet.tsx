@@ -66,6 +66,12 @@ export function FormSheet(props: {
     sc.scrollTo({ top: Math.max(0, y), behavior: reduce ? "auto" : "smooth" });
   }, [target, page, listView]);
 
+  // Fetch every page of this form as soon as it is chosen, not when it is turned to: if the signal
+  // drops halfway, a later page would otherwise come up blank. The claim shows each page anyway.
+  useEffect(() => {
+    for (const p of pagesFor(scheme)) new Image().src = withBase(`/forms/${scheme.toLowerCase()}-${p + 1}.png`);
+  }, [scheme]);
+
   const entries = (Object.entries(map) as [FieldId, FieldBox][]).filter(([, b]) => b.page === page);
   const filled = (Object.keys(map) as FieldId[]).filter((id) => values[id]).length;
   const total = Object.keys(map).length;

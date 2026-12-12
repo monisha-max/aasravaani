@@ -10,10 +10,12 @@
  */
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import styles from "./Chat.module.css";
-import { PapersCard, VerdictCard } from "./Cards";
+import { HelplineCard, PapersCard, VerdictCard } from "./Cards";
 import { downloadJoinForm, downloadPacket, downloadRenewalReminder, localToday, shrinkImage, sleep } from "./media";
 import { canRecogniseInBrowser, canRecord, MicError, recogniseInBrowser, speakFromServer, speakInBrowser, startRecording, stopSpeaking, unlockAudio } from "./voice";
 import { withBase } from "@/lib/base";
+import { NetError, offline, request } from "@/lib/net";
+import { clearSession, loadSession, looksLikeConversation, saveSession } from "@/lib/resume";
 import { chatPassbook, chatStart, chatSwitchLanguage, chatTurn, type ChatCard, type ChatResult, type ChatState, type CoverSummary, type LedgerRow, type QuickReply, type SchemeCover } from "@/lib/chat";
 import { CHAT_DEMOS, examplePassbook, type ChatDemo } from "@/lib/chat-demo";
 import { chatUi, KIND, KYC_SPOKEN, ROLE_SPOKEN, shareText, type ChatUiKey } from "@/lib/chat-copy";
@@ -42,14 +44,28 @@ type Msg =
   | { id: number; at: string; who: "family"; kind: "text"; text: string; lang: Lang; voiceMs: number | null }
   | { id: number; at: string; who: "family"; kind: "photo"; pb: Passbook; src: string | null; lang: Lang }
   | { id: number; at: string; who: "aasra"; kind: "card"; card: ChatCard; today: ISODate; lang: Lang }
-  | { id: number; at: string; who: "aasra"; kind: "verdict"; a: Assessment; forms: Scheme[]; lang: Lang }
-  | { id: number; at: string; who: "aasra"; kind: "papers"; claim: DialogueState; today: ISODate; lang: Lang };
+  | { id: number; at: string; who: "aasra"; kind: "verdict"; a: Assessment; forms: Scheme[]; lang: Lang; state: string | null }
+  | { id: number; at: string; who: "aasra"; kind: "papers"; claim: DialogueState; today: ISODate; lang: Lang }
+  | { id: number; at: string; who: "aasra"; kind: "helpline"; line: "tollfree" | "telemanas"; state: string | null; lang: Lang };
 type NewMsg = Msg extends infer M ? (M extends Msg ? Omit<M, "id" | "at"> : never) : never;
 type Line = { id: number; speech: string };
 
 type Phase = "idle" | "typing" | "reading" | "speaking" | "listening" | "thinking" | "family" | "over";
 type Mode = { kind: "live" } | { kind: "demo"; demo: ChatDemo };
 type Notice = { text: string; tone: "info" | "warn" } | null;
+
+/** A live chat, kept in this tab so a reload (or the phone dropping the page) does not lose it. See resume.ts. */
+const RESUME_KEY = "aasra:chat";
+interface Snapshot {
+  lang: Lang;
+  today: ISODate;
+  res: ChatResult;
+  msgs: Msg[];
+  nextId: number;
+}
+function isSnapshot(d: unknown): d is Snapshot {
+  return looksLikeConversation(d, LANGS) && typeof (d as unknown as Partial<Snapshot>).today === "string";
+}
 
 class HttpError extends Error {
   constructor(public status: number) {
@@ -146,9 +162,12 @@ export default function Chat() {
         R.current.config = c;
         setConfig(c);
       });
-    // The greeting is added after mount (it carries the time of day) and is not spoken: a browser
-    // only plays sound after the person has touched the page.
-    newChat(R.current.lang, false);
+    // Back from the camera, or a reload: pick the chat up where it was. Otherwise the greeting is
+    // added after mount (it carries the time of day). Neither is spoken: a browser only plays sound
+    // after the person has touched the page.
+    const saved = loadSession(RESUME_KEY, isSnapshot);
+    if (saved) resume(saved);
+    else newChat(R.current.lang, false);
     const C = R.current;
     return () => {
       live = false;
@@ -164,6 +183,14 @@ export default function Chat() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+
+  // Only a live chat the person has started answering is kept; examples never are. A photo's
+  // preview is a local object URL that does not outlive the page, so it is not kept either.
+  useEffect(() => {
+    if (mode.kind !== "live" || !res || !msgs.some((m) => m.who === "family")) return;
+    const kept = msgs.map((m) => (m.kind === "photo" ? { ...m, src: null } : m));
+    saveSession<Snapshot>(RESUME_KEY, { lang, today: R.current.today, res, msgs: kept, nextId: R.current.nextId });
+  }, [mode, res, msgs, lang]);
 
   // Keep the newest bubble in view; the dock changes height (chips, notices) without changing `msgs`.
   useEffect(() => {
@@ -213,22 +240,31 @@ export default function Chat() {
     C.res = r;
     setRes(r);
     const L = r.state.lang;
+    // A language asked for by voice ("switch to English") changes the screen and the listening too.
+    if (L !== C.lang) setLang(L);
     const today = C.today;
-    const out: NewMsg[] = r.say.map((u) => ({ who: "aasra", kind: "text", text: u.text, speech: u.speech, lang: L }));
+    const out: NewMsg[] = [];
+    r.say.forEach((u, i) => {
+      out.push({ who: "aasra", kind: "text", text: u.text, speech: u.speech, lang: L });
+      // A helpline goes right under the line that said it.
+      for (const card of r.cards) if (card.kind === "helpline" && card.after === i + 1) out.push({ who: "aasra", kind: "helpline", line: card.line, state: card.state, lang: L });
+    });
     let tail = r.expect !== "none" && out.length > 1 ? out.length - 1 : out.length;
     const put = (m: NewMsg, at: number) => {
       out.splice(at, 0, m);
       if (at <= tail) tail++;
     };
     for (const card of r.cards) {
+      if (card.kind === "helpline") continue;
       const m: NewMsg = { who: "aasra", kind: "card", card, today, lang: L };
       if (card.kind === "ledger") put(m, Math.min(1, out.length));
       else if (card.kind === "share") out.push(m);
       else put(m, tail);
     }
     if (r.claim) {
-      for (const e of r.claim.events) if (e.type === "verdict") put({ who: "aasra", kind: "verdict", a: e.assessment, forms: e.forms, lang: L }, tail);
-      if (r.claim.events.some((e) => e.type === "done")) out.push({ who: "aasra", kind: "papers", claim: r.claim.state, today, lang: L });
+      for (const e of r.claim.events) if (e.type === "verdict") put({ who: "aasra", kind: "verdict", a: e.assessment, forms: e.forms, lang: L, state: r.claim.state.claim.state }, tail);
+      // A fact corrected after the papers were shown: show them again, as they now are.
+      if (r.claim.events.some((e) => e.type === "done" || e.type === "updated")) out.push({ who: "aasra", kind: "papers", claim: r.claim.state, today, lang: L });
     }
     return push(out).flatMap((m) => (m.who === "aasra" && m.kind === "text" ? [{ id: m.id, speech: m.speech }] : []));
   };
@@ -332,6 +368,11 @@ export default function Chat() {
       inputRef.current?.focus();
       return;
     }
+    if (engine === "server" && offline()) {
+      setNotice({ text: ui(C.lang, "offline"), tone: "warn" });
+      inputRef.current?.focus();
+      return;
+    }
     C.listening = true;
     setNotice(null);
     setInterim("");
@@ -356,7 +397,7 @@ export default function Chat() {
         fd.append("keyterms", JSON.stringify(r.keyterms));
         fd.append("today", C.today);
         if (C.config.hints && r.state.step === "claim") fd.append("hints", "1");
-        const resp = await fetch(withBase("/api/listen"), { method: "POST", body: fd });
+        const resp = await request(withBase("/api/listen"), { method: "POST", body: fd }, { timeoutMs: 32_000 });
         if (my !== C.epoch) return;
         if (resp.status === 503) {
           // The server lost its key mid-session: carry on with the browser's recogniser or typing.
@@ -389,11 +430,13 @@ export default function Chat() {
         if (e.kind === "denied") setNotice({ text: ui(L, "micDenied"), tone: "warn" });
         else if (e.kind === "unsupported") setNotice({ text: ui(L, "noMic"), tone: "warn" });
         else if (e.kind === "silent") setNotice({ text: ui(L, "notHeard"), tone: "warn" });
+        else if (e.kind === "offline") setNotice({ text: ui(L, "offline"), tone: "warn" });
       } else if (e instanceof HttpError) {
         setNotice({ text: ui(L, e.status === 413 ? "tooLong" : e.status === 429 ? "slowDown" : "serviceDown"), tone: "warn" });
       } else {
-        setNotice({ text: ui(L, "serviceDown"), tone: "warn" });
+        setNotice({ text: ui(L, e instanceof NetError && offline() ? "offline" : "serviceDown"), tone: "warn" });
       }
+      if (e instanceof NetError || (e instanceof MicError && e.kind === "offline")) inputRef.current?.focus();
       setPhase("idle");
     } finally {
       if (my === C.epoch) {
@@ -425,6 +468,10 @@ export default function Chat() {
       setNotice({ text: ui(R.current.lang, "visionOff"), tone: "warn" });
       return;
     }
+    if (offline()) {
+      setNotice({ text: ui(R.current.lang, "photoOffline"), tone: "warn" });
+      return;
+    }
     fileRef.current?.click();
   };
 
@@ -441,7 +488,7 @@ export default function Chat() {
       const img = await shrinkImage(file);
       const fd = new FormData();
       fd.append("image", img, "passbook.jpg");
-      const resp = await fetch(withBase("/api/passbook"), { method: "POST", body: fd });
+      const resp = await request(withBase("/api/passbook"), { method: "POST", body: fd }, { timeoutMs: 65_000 });
       if (my !== C.epoch) return;
       if (!resp.ok) {
         const key = resp.status === 413 ? "photoTooBig" : resp.status === 415 || resp.status === 422 ? "photoUnreadable" : resp.status === 503 ? "visionOff" : resp.status === 429 ? "slowDown" : "serviceDown";
@@ -455,9 +502,9 @@ export default function Chat() {
       const src = URL.createObjectURL(img);
       C.urls.push(src);
       givePassbook(passbook, src);
-    } catch {
+    } catch (e) {
       if (my !== C.epoch) return;
-      setNotice({ text: ui(L, "serviceDown"), tone: "warn" });
+      setNotice({ text: ui(L, e instanceof NetError && offline() ? "photoOffline" : "serviceDown"), tone: "warn" });
       setPhase("idle");
     } finally {
       if (fileRef.current) fileRef.current.value = "";
@@ -485,6 +532,7 @@ export default function Chat() {
 
   const reset = () => {
     const C = R.current;
+    clearSession(RESUME_KEY);
     C.epoch++;
     cancelSpeech();
     C.cancelListen?.();
@@ -517,6 +565,20 @@ export default function Chat() {
         if (my === C.epoch) setPhase("idle");
       });
     }
+  }
+
+  function resume(saved: Snapshot) {
+    const C = R.current;
+    C.nextId = saved.nextId;
+    // The day the chat began, not today: premiums and dates already said were worked out against it.
+    C.today = saved.today;
+    C.res = saved.res;
+    setMode({ kind: "live" });
+    setLang(saved.lang);
+    setRes(saved.res);
+    setMsgs(saved.msgs);
+    setPhase("idle");
+    setNotice({ text: ui(saved.lang, "resumed"), tone: "info" });
   }
 
   const runDemo = async (d: ChatDemo) => {
@@ -674,7 +736,14 @@ export default function Chat() {
         return (
           <div key={m.id} className={[...cls, styles.legacy].join(" ")} lang={m.lang}>
             {who}
-            <VerdictCard a={m.a} lang={m.lang} forms={m.forms} />
+            <VerdictCard a={m.a} lang={m.lang} forms={m.forms} state={m.state} />
+          </div>
+        );
+      case "helpline":
+        return (
+          <div key={m.id} className={[...cls, styles.legacy].join(" ")} lang={m.lang}>
+            {who}
+            <HelplineCard line={m.line} state={m.state} lang={m.lang} />
           </div>
         );
       case "papers":
@@ -921,6 +990,8 @@ function CardView({ card, lang, today, waLink }: { card: ChatCard; lang: Lang; t
       return <JoinFormsCard card={card} lang={lang} today={today} />;
     case "share":
       return <ShareCard topic={card.topic} lang={lang} waLink={waLink} />;
+    case "helpline":
+      return <HelplineCard line={card.line} state={card.state} lang={lang} />;
   }
 }
 

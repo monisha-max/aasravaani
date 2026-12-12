@@ -5,10 +5,12 @@
  * Nothing is stored: recordings live in memory until they are sent, and are dropped after.
  */
 import { withBase } from "@/lib/base";
+import { request } from "@/lib/net";
 import { LANG_TAG, type Lang } from "@/lib/types";
 
 export class MicError extends Error {
-  constructor(public kind: "denied" | "unsupported" | "silent" | "cancelled") {
+  /** "offline": the browser's recogniser needs the internet (Chrome sends audio to a server) and has none. */
+  constructor(public kind: "denied" | "unsupported" | "silent" | "cancelled" | "offline") {
     super(kind);
   }
 }
@@ -176,6 +178,7 @@ export function recogniseInBrowser(lang: Lang, onInterim: (t: string) => void): 
       if (e.error === "not-allowed" || e.error === "service-not-allowed") reject(new MicError("denied"));
       else if (e.error === "no-speech") reject(new MicError("silent"));
       else if (e.error === "aborted") reject(new MicError("cancelled"));
+      else if (e.error === "network") reject(new MicError("offline"));
       else reject(new MicError("unsupported"));
     };
     sr.onend = () => {
@@ -264,7 +267,9 @@ function voiceUrl(text: string, lang: Lang): Promise<string> {
   const key = `${lang}|${text}`;
   let p = ttsCache.get(key);
   if (!p) {
-    p = fetch(withBase("/api/speak"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lang }) }).then(async (res) => {
+    // A stalled voice must not stall the conversation: after the timeout the caller falls back to the
+    // browser's own voice, or to captions.
+    p = request(withBase("/api/speak"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lang }) }, { timeoutMs: 15_000, retries: 0 }).then(async (res) => {
       if (!res.ok) throw new Error(`speak ${res.status}`);
       return URL.createObjectURL(await res.blob());
     });
