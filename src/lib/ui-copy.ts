@@ -21,6 +21,13 @@ export const UI = {
     ta: "சுரக்ஷா பீமா (PMSBY): ஆண்டுக்கு ₹20, விபத்து மரணத்துக்கு ₹2 லட்சம். ஜீவன் ஜோதி (PMJJBY): ஆண்டுக்கு ₹436, எந்தக் காரணத்தால் இறந்தாலும் ₹2 லட்சம்.",
   },
   startTalking: { hi: "बोलकर शुरू करें", en: "Start speaking", ta: "பேசத் தொடங்குங்கள்" },
+  phoneTitle: { hi: "फ़ोन पर आज़माइए", en: "Try it on your phone", ta: "உங்கள் ஃபோனில் முயற்சி செய்யுங்கள்" },
+  phoneHint: { hi: "फ़ोन के कैमरे से यह कोड स्कैन करें", en: "Scan this code with your phone camera", ta: "ஃபோன் கேமராவால் இந்தக் குறியீட்டை ஸ்கேன் செய்யுங்கள்" },
+  phoneQrAlt: {
+    hi: "QR कोड, जो monisha-max.github.io/aasravaani खोलता है",
+    en: "QR code that opens monisha-max.github.io/aasravaani",
+    ta: "monisha-max.github.io/aasravaani திறக்கும் QR குறியீடு",
+  },
   watchTitle: { hi: "पहले देखिए, इन परिवारों का दावा कैसे भरा गया", en: "Or first watch how these families' claims were filled", ta: "அல்லது முதலில், இந்தக் குடும்பங்களின் கோரிக்கை எப்படி நிரப்பப்பட்டது என்று பாருங்கள்" },
   watch: { hi: "देखें", en: "Watch", ta: "பாருங்கள்" },
   demoNote: { hi: "उदाहरण के परिवार काल्पनिक हैं।", en: "The example families are fictional.", ta: "உதாரணக் குடும்பங்கள் கற்பனையானவை." },
@@ -216,6 +223,32 @@ export const UI = {
   engineTyped: { hi: "सिर्फ़ लिखकर", en: "typing only", ta: "எழுத்து மட்டும்" },
   engineDemo: { hi: "उदाहरण (कोई माइक नहीं)", en: "example (no microphone)", ta: "உதாரணம் (மைக் இல்லை)" },
 } satisfies Record<string, T | Record<Lang, string[]>>;
+
+/** "From hello to the form: 9 answers, all spoken · 3 min 40 s", under a finished live conversation. */
+export function tallyLine(lang: Lang, spoken: number, typed: number, tapped: number, ms: number): string {
+  const secs = Math.max(1, Math.round(ms / 1000));
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  const n = spoken + typed + tapped;
+  const time = {
+    hi: m ? `${m} मिनट ${s} सेकंड` : `${s} सेकंड`,
+    en: m ? `${m} min ${s} s` : `${s} s`,
+    ta: m ? `${m} நிமிடம் ${s} வினாடி` : `${s} வினாடி`,
+  }[lang];
+  let answers: string;
+  if (n === spoken) {
+    answers = { hi: `${n} जवाब, सब बोलकर`, en: `${n} ${n === 1 ? "answer" : "answers"}, all spoken`, ta: `${n} பதில்கள், அனைத்தும் பேச்சில்` }[lang];
+  } else {
+    const parts = [
+      { hi: `${spoken} जवाब बोलकर`, en: `${spoken} spoken`, ta: `${spoken} பேச்சில்` }[lang],
+      typed ? { hi: `${typed} लिखकर`, en: `${typed} typed`, ta: `${typed} தட்டச்சில்` }[lang] : "",
+      tapped ? { hi: `${tapped} बटन दबाकर`, en: `${tapped} tapped`, ta: `${tapped} பொத்தானில்` }[lang] : "",
+    ];
+    answers = parts.filter(Boolean).join(", ");
+  }
+  const lead = { hi: "बातचीत से फ़ॉर्म तक", en: "From hello to the form", ta: "பேச்சிலிருந்து படிவம் வரை" }[lang];
+  return `${lead}: ${answers} · ${time}`;
+}
 
 export function ui(lang: Lang, key: Exclude<keyof typeof UI, "stages">): string {
   return (UI[key] as T)[lang];

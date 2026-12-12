@@ -429,6 +429,33 @@ export const COPY = {
     en: "The Aadhaar number is optional on the form. For your safety I never ask for it. You can write it at the bank if you wish.",
     ta: "ஆதார் எண் படிவத்தில் விருப்பத்துக்குரியது. உங்கள் பாதுகாப்புக்காக நான் அதைக் கேட்பதில்லை. விரும்பினால் வங்கியில் நீங்களே எழுதலாம்.",
   },
+  faq_what_is: {
+    hi: "ये सरकार की दो बीमा योजनाएँ हैं, जो बैंक खाते से जुड़ी होती हैं। सुरक्षा बीमा ₹20 सालाना में दुर्घटना से मृत्यु पर 2 लाख देता है। जीवन ज्योति बीमा ₹436 सालाना में किसी भी कारण से मृत्यु पर 2 लाख देता है। प्रीमियम हर साल खाते से अपने-आप कटता है, इसलिए यह आसानी से नज़र से छूट जाता है।",
+    en: "They are two government insurance schemes linked to a bank account. Suraksha Bima costs ₹20 a year and pays 2 lakh for accidental death. Jeevan Jyoti Bima costs ₹436 a year and pays 2 lakh for death from any cause. The premium is taken from the account automatically each year, so it is easy to miss.",
+    ta: "இவை வங்கிக் கணக்குடன் இணைந்த இரண்டு அரசுக் காப்பீட்டுத் திட்டங்கள். சுரக்ஷா பீமா ஆண்டுக்கு ₹20, விபத்து மரணத்துக்கு 2 லட்சம் தரும். ஜீவன் ஜோதி பீமா ஆண்டுக்கு ₹436, எந்தக் காரணத்தால் இறந்தாலும் 2 லட்சம் தரும். பிரீமியம் ஒவ்வொரு ஆண்டும் கணக்கிலிருந்து தானாகப் பிடிக்கப்படுவதால், இது எளிதில் கவனிக்கப்படாமல் போகலாம்.",
+  },
+  faq_who_are_you: {
+    hi: "मैं आसरा हूँ, एक कंप्यूटर सहायक। मैं बैंक नहीं हूँ, और दावे का फ़ैसला नहीं करती। मैं आपकी बात सुनकर सरकारी दावा फ़ॉर्म भरती हूँ, ताकि आप बैंक एक बार में, पूरी तैयारी के साथ जाएँ।",
+    en: "I am Aasra, a computer helper. I am not the bank, and I do not decide the claim. I listen to you and fill the government claim form, so you can go to the bank once, ready.",
+    ta: "நான் ஆஸ்ரா, ஒரு கணினி உதவியாளர். நான் வங்கி அல்ல, கோரிக்கையின் முடிவையும் எடுப்பதில்லை. நீங்கள் சொல்வதைக் கேட்டு அரசுக் கோரிக்கைப் படிவத்தை நிரப்புகிறேன், அதனால் நீங்கள் தயாராக ஒரே முறை வங்கிக்குப் போகலாம்.",
+  },
+  later_ok: {
+    hi: "ज़रूर, कोई जल्दी नहीं। जब मन हो, माइक दबाकर बोलिए, हम यहीं से आगे बढ़ेंगे।",
+    en: "Of course, there is no hurry. Whenever you are ready, press the mic and we will continue from here.",
+    ta: "நிச்சயமாக, அவசரம் இல்லை. நீங்கள் தயாரானதும் மைக்கை அழுத்திப் பேசுங்கள், இங்கிருந்தே தொடர்வோம்.",
+  },
+  date_heard: { hi: "{date}, लिख लिया।", en: "{date}, noted.", ta: "{date}, குறித்துக்கொண்டேன்." },
+  date_need_exact: {
+    hi: "फ़ॉर्म पर ठीक तारीख़ लिखनी होती है। मृत्यु प्रमाण पत्र हो, तो उस पर लिखी तारीख़ बता दीजिए।",
+    en: "The form needs the exact date. If you have the death certificate, the date is written on it.",
+    ta: "படிவத்தில் சரியான தேதி வேண்டும். இறப்புச் சான்றிதழ் இருந்தால், அதில் தேதி எழுதியிருக்கும்.",
+  },
+  corrected_name: { hi: "ठीक है, नाम बदल दिया: {name}।", en: "Okay, I have changed the name to {name}.", ta: "சரி, பெயரை {name} என்று மாற்றினேன்." },
+  corrected_date: { hi: "ठीक है, तारीख़ बदल दी: {date}।", en: "Okay, I have changed the date to {date}.", ta: "சரி, தேதியை {date} என்று மாற்றினேன்." },
+  corrected_age: { hi: "ठीक है, उम्र बदल दी: {n} साल।", en: "Okay, I have changed the age to {n}.", ta: "சரி, வயதை {n} என்று மாற்றினேன்." },
+  cause_noted: { hi: "ठीक है, लिख लिया: {cause} से।", en: "Okay, I have written the cause as {cause}.", ta: "சரி, காரணம்: {cause} என்று எழுதிக்கொண்டேன்." },
+  greet_back: { hi: "नमस्ते जी।", en: "Hello.", ta: "வணக்கம்." },
+  thanks_back: { hi: "जी, कोई बात नहीं।", en: "You are welcome.", ta: "பரவாயில்லைங்க." },
   back_to: {
     hi: "अब आगे बढ़ते हैं।",
     en: "Let's continue.",
@@ -650,6 +677,8 @@ export const CAUSE_SPOKEN: Record<string, Entry> = {
   lightning: { hi: "बिजली गिरने", en: "a lightning strike", ta: "மின்னல் தாக்கியது" },
   other_accident: { hi: "दुर्घटना", en: "an accident", ta: "விபத்து" },
   illness: { hi: "बीमारी", en: "illness", ta: "உடல்நலக் குறைவு" },
+  // Old age / natural death: still cause "illness" for the rules, said the way the family said it.
+  natural: { hi: "स्वाभाविक कारणों", en: "natural causes", ta: "இயற்கை மரணம்" },
 };
 
 export const SCHEME_SPOKEN: Record<"PMSBY" | "PMJJBY", Entry> = {

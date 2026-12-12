@@ -8,6 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Behind } from "./Behind";
+import { FieldTest } from "./FieldTest";
 import { BriefCard, PapersCard, PassbookCard, VerdictCard } from "./Cards";
 import { FormSheet, pagesFor, type Stamp } from "./FormSheet";
 import { downloadPacket, localToday, shrinkImage, sleep } from "./media";
@@ -32,7 +33,7 @@ import { FORM_MAP, type FieldId } from "@/lib/formmap";
 import { detectPremiumDebits, rupees, type Assessment } from "@/lib/rules";
 import { formatIndian, type ISODate } from "@/lib/dates";
 import { LANGS, SCHEMES, type ClaimData, type Lang, type Passbook, type Scheme } from "@/lib/types";
-import { LANG_NAME, SCHEME_UI, STAMP_LINE, UI, ui } from "@/lib/ui-copy";
+import { LANG_NAME, SCHEME_UI, STAMP_LINE, UI, tallyLine, ui } from "@/lib/ui-copy";
 
 interface Config {
   stt: "wispr" | "sarvam" | null;
@@ -52,7 +53,8 @@ type Msg =
   | { id: number; who: "family"; kind: "passbook"; pb: Passbook; lang: Lang }
   | { id: number; who: "aasra"; kind: "verdict"; a: Assessment; forms: Scheme[]; lang: Lang }
   | { id: number; who: "aasra"; kind: "papers"; lang: Lang }
-  | { id: number; who: "aasra"; kind: "brief"; lang: Lang };
+  | { id: number; who: "aasra"; kind: "brief"; lang: Lang }
+  | { id: number; who: "aasra"; kind: "tally"; spoken: number; typed: number; tapped: number; ms: number; lang: Lang };
 type NewMsg = Msg extends infer M ? (M extends Msg ? Omit<M, "id"> : never) : never;
 
 type Phase = "landing" | "ready" | "speaking" | "listening" | "thinking" | "reading" | "family" | "over";
@@ -127,6 +129,8 @@ export default function App() {
     speakAbort: null as AbortController | null,
     stopListen: null as null | (() => void),
     cancelListen: null as null | (() => void),
+    /** A live conversation: answers spoken and typed, and when it began. Not kept after the page closes. */
+    tally: { spoken: 0, typed: 0, tapped: 0, startedAt: 0 },
   });
 
   const logRef = useRef<HTMLDivElement>(null);
@@ -261,6 +265,8 @@ export default function App() {
     if (r.events.some((e) => e.type === "done")) {
       out.push({ who: "aasra", kind: "papers", lang: L });
       if (r.state.forms.length) out.push({ who: "aasra", kind: "brief", lang: L });
+      const t = R.current.tally;
+      if (t.startedAt) out.push({ who: "aasra", kind: "tally", spoken: t.spoken, typed: t.typed, tapped: t.tapped, ms: Date.now() - t.startedAt, lang: L });
     }
     // Snakebite / fall from a tree: turn the form to the footnote that lets a hospital record stand in
     // for the FIR and post-mortem, so the family sees the line they will show at the bank.
@@ -388,10 +394,12 @@ export default function App() {
     if (my === C.epoch && !C.listening && C.res === r) void listen();
   };
 
-  const answer = (text: string, hints?: Partial<ClaimData> | null) => {
+  /** `how` is required so a button tap can never be counted as a spoken answer in the tally. */
+  const answer = (text: string, hints: Partial<ClaimData> | null, how: "spoken" | "typed" | "tapped") => {
     const C = R.current;
     const r = C.res;
     if (!r || !text.trim()) return;
+    if (C.tally.startedAt) C.tally[how]++;
     cancelSpeech();
     setNotice(null);
     push([{ who: "family", kind: "text", text: text.trim(), lang: r.state.lang }]);
@@ -458,7 +466,7 @@ export default function App() {
         setPhase("ready");
         return;
       }
-      answer(text, hints);
+      answer(text, hints, "spoken");
     } catch (e) {
       if (my !== C.epoch) return;
       const L = C.lang;
@@ -542,6 +550,7 @@ export default function App() {
     C.cancelListen?.();
     C.listening = false;
     C.toldNoVoice = false;
+    C.tally = { spoken: 0, typed: 0, tapped: 0, startedAt: 0 };
     C.res = null;
     setRes(null);
     setMsgs([]);
@@ -562,6 +571,7 @@ export default function App() {
     setConsentOpen(false);
     unlockAudio();
     const my = resetConversation();
+    R.current.tally.startedAt = Date.now();
     setToday(localToday());
     setMode({ kind: "live" });
     setEngineNote("");
@@ -743,6 +753,12 @@ export default function App() {
             <PapersCard state={st} a={assessment} lang={m.lang} today={today} onDownload={(s) => downloadPacket(s, st, today)} />
           </div>
         ) : null;
+      case "tally":
+        return (
+          <p key={m.id} className="msg tally" lang={m.lang}>
+            {tallyLine(m.lang, m.spoken, m.typed, m.tapped, m.ms)}
+          </p>
+        );
       case "brief":
         return brief ? (
           <div key={m.id} className="msg aasra card-wrap" lang={m.lang}>
@@ -828,10 +844,20 @@ export default function App() {
                   {notice.text}
                 </p>
               )}
-              <button type="button" className="start" onClick={() => setConsentOpen(true)}>
-                <MicIcon />
-                <span>{UI.startTalking[lang]}</span>
-              </button>
+              <div className="start-row">
+                <button type="button" className="start" onClick={() => setConsentOpen(true)}>
+                  <MicIcon />
+                  <span>{UI.startTalking[lang]}</span>
+                </button>
+                <figure className="phone-try">
+                  <img src={withBase("/try-on-phone.svg")} width={96} height={96} alt={UI.phoneQrAlt[lang]} />
+                  <figcaption>
+                    <strong>{UI.phoneTitle[lang]}</strong>
+                    <span>{UI.phoneHint[lang]}</span>
+                    <span className="phone-url">monisha-max.github.io/aasravaani</span>
+                  </figcaption>
+                </figure>
+              </div>
               <HeroPassbook lang={lang} />
               <p className="schemes">{UI.schemesLine[lang]}</p>
 
@@ -929,7 +955,7 @@ export default function App() {
                         <button type="button" className="btn" onClick={() => givePassbook(EXAMPLE_PASSBOOK[lang])}>
                           {UI.demoPassbook[lang]}
                         </button>
-                        <button type="button" className="btn" onClick={() => answer(UI.noPassbook[lang])}>
+                        <button type="button" className="btn" onClick={() => answer(UI.noPassbook[lang], null, "tapped")}>
                           {UI.noPassbook[lang]}
                         </button>
                       </div>
@@ -955,16 +981,16 @@ export default function App() {
                         <div className="chips">
                           {expect === "yesno" && (
                             <>
-                              <button type="button" className="chip" onClick={() => answer(UI.yes[lang])}>
+                              <button type="button" className="chip" onClick={() => answer(UI.yes[lang], null, "tapped")}>
                                 {UI.yes[lang]}
                               </button>
-                              <button type="button" className="chip" onClick={() => answer(UI.no[lang])}>
+                              <button type="button" className="chip" onClick={() => answer(UI.no[lang], null, "tapped")}>
                                 {UI.no[lang]}
                               </button>
                             </>
                           )}
                           {(expect === "speech" || expect === "digits") && (
-                            <button type="button" className="chip" onClick={() => answer(DONT_KNOW[lang])}>
+                            <button type="button" className="chip" onClick={() => answer(DONT_KNOW[lang], null, "tapped")}>
                               {UI.dontKnow[lang]}
                             </button>
                           )}
@@ -981,7 +1007,7 @@ export default function App() {
                         e.preventDefault();
                         if (!typed.trim()) return;
                         R.current.cancelListen?.();
-                        answer(typed);
+                        answer(typed, null, "typed");
                         setTyped("");
                       }}
                     >
@@ -1075,6 +1101,7 @@ export default function App() {
 
       {/* Outside .work on purpose: the sticky form pane stays pinned until the end of .work, so anything
           inside it would scroll under the pane. */}
+      {!mode && <FieldTest />}
       {!mode && <Behind stt={config.stt} />}
 
       <dialog ref={dialogRef} className="consent" aria-labelledby="consent-h" onClose={() => setConsentOpen(false)} onCancel={() => setConsentOpen(false)}>

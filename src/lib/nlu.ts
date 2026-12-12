@@ -39,38 +39,141 @@ function matchesAny(text: string, words: string[]): boolean {
 // Yes / no
 // ---------------------------------------------------------------------------------------------
 
-const NO = ["नहीं", "नही", "ना ", "मत", "गलत", "ग़लत", "no", "nope", "wrong", "not ", "இல்லை", "இல்ல", "வேண்டாம்", "தவறு"];
-const YES = ["हाँ", "हां", "हा ", "जी", "सही", "बिल्कुल", "ठीक", "yes", "yeah", "yep", "correct", "right", "ok", "okay", "ஆமாம்", "ஆம்", "சரி", "ஆமா"];
+const NO = [
+  "नहीं", "नही", "ना ", "मत", "गलत", "ग़लत", "no", "nope", "wrong", "not ", "இல்லை", "இல்ல", "வேண்டாம்", "தவறு",
+  // Hindi typed or transcribed in Latin letters. Not "na": "wahi hai na?" asks for agreement.
+  "nahi", "nahin", "nai", "galat",
+];
+const YES = [
+  "हाँ", "हां", "हा ", "जी", "सही", "बिल्कुल", "ठीक", "ओके", "yes", "yeah", "yep", "correct", "right", "ok", "okay", "sure", "fine",
+  "alright", "absolutely", "definitely", "of course", "ஆமாம்", "ஆம்", "சரி", "ஆமா", "ஓகே", "ஓக்கே",
+  "haan", "haa", "han", "haanji", "ji", "jee", "theek", "thik", "sahi", "bilkul",
+];
+/** "कोई बात नहीं", "no problem", "why not" carry a "no" word but mean "that's fine". */
+const FINE = /(कोई\s*(बात|दिक्कत|परेशानी|प्रॉब्लम|प्रोब्लम|समस्या)\s*नहीं|koi\s*(baat|dikkat|problem)\s*nahi?n?|no\s*problem|no\s*worries|not\s*a\s*problem|why\s*not|பரவாயில்லை)/g;
 
 export function parseYesNo(text: string): boolean | null {
-  if (matchesAny(text, NO)) return false;
-  if (matchesAny(text, YES)) return true;
+  const n = norm(text);
+  const fine = n.replace(FINE, " ") !== n;
+  const rest = n.replace(FINE, " ");
+  if (matchesAny(rest, NO)) return false;
+  if (fine || matchesAny(rest, YES)) return true;
   return null;
 }
 
 export function saysDontKnow(text: string): boolean {
-  return has(text, ["पता नहीं", "मालूम नहीं", "याद नहीं", "नहीं पता", "नहीं मालूम", "don't know", "dont know", "not sure", "no idea", "தெரியாது", "தெரியலை", "நினைவில்லை"]);
+  return has(text, [
+    "पता नहीं", "मालूम नहीं", "याद नहीं", "नहीं पता", "नहीं मालूम", "don't know", "dont know", "not sure", "no idea", "no clue",
+    "pata nahi", "maloom nahi", "malum nahi", "yaad nahi", "nahi pata", "தெரியாது", "தெரியலை", "நினைவில்லை",
+  ]);
 }
 
+/** Words that, said on their own, ask to hear the question again. Inside a sentence they mean other things. */
+const LONE_REPEAT = new Set(["क्या", "what", "sorry", "huh", "pardon", "kya", "என்ன"].map(norm));
+
 export function asksRepeat(text: string): boolean {
-  return has(text, ["दोबारा", "फिर से", "दोहरा", "समझ नहीं", "repeat", "again", "say that again", "மீண்டும்", "திரும்ப", "புரியவில்லை"]);
+  if (
+    has(text, [
+      "दोबारा", "फिर से", "दोहरा", "समझ नहीं", "समझा नहीं", "समझी नहीं", "क्या कहा", "क्या बोला", "क्या बोली", "क्या बोले", "एक बार और",
+      "repeat", "again", "come again", "what did you say", "pardon", "dobara", "phir se", "kya kaha", "samjha nahi", "samjhi nahi",
+      "மீண்டும்", "திரும்ப", "புரியவில்லை", "மறுபடி", "என்ன சொன்னீங்க", "என்ன சொன்னீர்கள்",
+    ])
+  )
+    return true;
+  const toks = tokens(text);
+  return toks.length > 0 && toks.length <= 2 && toks.every((t) => LONE_REPEAT.has(t));
+}
+
+/** Polite words around a short utterance: "रुकिए जी", "hello madam", "வணக்கம் அம்மா". */
+const FILLERS = new Set(
+  [
+    "जी", "ji", "please", "plz", "pls", "कृपया", "ज़रा", "sir", "सर", "madam", "मैडम", "ma'am", "मैम", "aasra", "आसरा", "ஆசரா",
+    "दीदी", "didi", "बहन", "बहनजी", "behenji", "அக்கா", "அம்மா", "akka", "amma", "bahut", "बहुत", "so", "much", "very", "a", "lot",
+    "ரொம்ப", "மிக்க", "there", "everyone", "ok", "okay", "ओके", "ஓகே",
+  ].map(norm),
+);
+
+function withoutFillers(text: string): string {
+  return tokens(text).filter((t) => !FILLERS.has(t)).join(" ");
+}
+
+// Stored the way an utterance is compared: without its fillers ("wait a minute" -> "wait minute").
+const phraseSet = (ps: string[]) => new Set(ps.map(withoutFillers));
+
+/** Said on their own, these ask Aasra to wait: "stop", "रुकिए", "एक मिनट", "ஒரு நிமிஷம்". */
+const PAUSE = phraseSet([
+  "stop", "wait", "hold on", "one minute", "one second", "just a minute", "just a second", "give me a minute", "wait a minute",
+  "रुको", "रुकिए", "रुकिये", "रुक जाओ", "रुक जाइए", "एक मिनट", "एक सेकंड", "दो मिनट", "ruko", "rukiye", "ruk jao", "ek minute", "ek minat", "ek second", "do minute",
+  "ஒரு நிமிஷம்", "ஒரு நிமிடம்", "இருங்க", "கொஞ்சம் இருங்க", "நில்லுங்க",
+]);
+
+const GREETINGS = phraseSet([
+  "नमस्ते", "नमस्कार", "प्रणाम", "हेलो", "हैलो", "हलो", "hello", "hi", "hey", "namaste", "namaskar", "pranam",
+  "good morning", "good afternoon", "good evening", "vanakkam", "வணக்கம்", "ஹலோ",
+]);
+
+const THANKS = phraseSet([
+  "धन्यवाद", "शुक्रिया", "थैंक यू", "थैंक्यू", "थैंक्स", "dhanyavaad", "dhanyavad", "shukriya",
+  "thank you", "thanks", "thank you so much", "thanks a lot", "நன்றி", "தேங்க்ஸ்", "தேங்க் யூ",
+]);
+
+/**
+ * "नमस्ते", "hello madam", "धन्यवाद जी", "நன்றி": a greeting or a thank-you with nothing else in it, so
+ * it gets one back instead of "I did not understand". "नमस्ते दीदी" is a greeting, not "my sister died".
+ */
+export function courtesy(text: string): "greeting" | "thanks" | null {
+  let rest = ` ${withoutFillers(text)} `;
+  let kind: "greeting" | "thanks" | null = null;
+  // Longest first, so "thank you so much" goes before "thank you".
+  const all: Array<[string, "greeting" | "thanks"]> = [
+    ...[...GREETINGS].map((g) => [g, "greeting"] as [string, "greeting"]),
+    ...[...THANKS].map((g) => [g, "thanks"] as [string, "thanks"]),
+  ].sort((a, b) => b[0].length - a[0].length);
+  for (const [p, k] of all) {
+    if (!rest.includes(` ${p} `)) continue;
+    // One at a time: "नमस्ते नमस्ते" shares the space between the two.
+    while (rest.includes(` ${p} `)) rest = rest.replace(` ${p} `, " ");
+    if (kind !== "thanks") kind = k;
+  }
+  return kind && !rest.trim() ? kind : null;
+}
+
+/**
+ * "Can I do this later?", "बाद में करते हैं", "இப்போ முடியாது": not an answer, and not a refusal of the claim.
+ * Phrases, not bare words: "दो दिन बाद में", "two days later" and "இரண்டு நாள் பிறகு" are parts of a story.
+ */
+export function asksLater(text: string): boolean {
+  if (tokens(text).length > 10) return false;
+  if (tokens(text).join(" ") === "later") return true;
+  if (PAUSE.has(withoutFillers(text))) return true;
+  return has(text, [
+    "बाद में करें", "बाद में करते", "बाद में करूं", "बाद में करूँ", "बाद में करेंगे", "बाद में भर", "बाद में बात", "थोड़ी देर बाद",
+    "अभी नहीं कर", "अभी नहीं हो पाएगा", "अभी टाइम नहीं", "अभी समय नहीं", "अभी मन नहीं",
+    "baad mein kar", "baad me kar", "abhi nahi kar", "abhi time nahi",
+    "do this later", "do it later", "finish later", "continue later", "come back later", "talk later", "later please", "maybe later",
+    "not now", "not right now", "can't do this now", "cannot do this now", "can't do this right now", "cannot do this right now",
+    "can't right now", "another time", "some other time",
+    "பிறகு பண்ணலாம்", "அப்புறம் பண்ணலாம்", "பிறகு செய்யலாம்", "அப்புறம் செய்யலாம்", "இப்போ முடியாது", "இப்போது முடியாது", "இப்போ வேண்டாம்",
+  ]);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Who died
 // ---------------------------------------------------------------------------------------------
 
+// Each list: the native words, then English words as Hindi and Tamil speech recognisers write them
+// ("हस्बैंड", "ஹஸ்பண்ட்"), then Hindi typed in Latin letters ("pati", "papa").
 const ROLE_WORDS: Array<[DeceasedRole, Relation, string[]]> = [
-  ["husband", "wife", ["पति", "पतिदेव", "घरवाले", "husband", "கணவர்", "கணவன்", "வீட்டுக்காரர்"]],
-  ["wife", "husband", ["पत्नी", "घरवाली", "बीवी", "wife", "மனைவி"]],
-  ["father_in_law", "daughter_in_law", ["ससुर", "father-in-law", "father in law", "மாமனார்"]],
-  ["mother_in_law", "daughter_in_law", ["सास", "mother-in-law", "mother in law", "மாமியார்"]],
-  ["son", "parent", ["बेटा", "बेटे", "पुत्र", "लड़का", "son", "மகன்", "பையன்"]],
-  ["daughter", "parent", ["बेटी", "पुत्री", "लड़की", "daughter", "மகள்"]],
-  ["father", "child", ["पिता", "पिताजी", "पापा", "बाबूजी", "father", "dad", "அப்பா", "தந்தை"]],
-  ["mother", "child", ["माँ", "मां", "माता", "अम्मा", "mother", "mom", "அம்மா", "தாய்"]],
-  ["brother", "sibling", ["भाई", "भैया", "brother", "அண்ணன்", "தம்பி", "சகோதரர்"]],
-  ["sister", "sibling", ["बहन", "दीदी", "sister", "அக்கா", "தங்கை", "சகோதரி"]],
+  ["husband", "wife", ["पति", "पतिदेव", "घरवाले", "husband", "hubby", "கணவர்", "கணவன்", "வீட்டுக்காரர்", "हस्बैंड", "हसबैंड", "हज़्बैंड", "ஹஸ்பண்ட்", "ஹஸ்பெண்ட்", "pati", "patidev", "gharwale"]],
+  ["wife", "husband", ["पत्नी", "घरवाली", "बीवी", "wife", "மனைவி", "वाइफ", "वाईफ", "வைஃப்", "ஒய்ஃப்", "patni", "biwi", "gharwali"]],
+  ["father_in_law", "daughter_in_law", ["ससुर", "father-in-law", "father in law", "மாமனார்", "sasur"]],
+  ["mother_in_law", "daughter_in_law", ["सास", "mother-in-law", "mother in law", "மாமியார்", "saas", "saasu"]],
+  ["son", "parent", ["बेटा", "बेटे", "पुत्र", "लड़का", "son", "மகன்", "பையன்", "beta", "bete", "ladka"]],
+  ["daughter", "parent", ["बेटी", "पुत्री", "लड़की", "daughter", "மகள்", "डॉटर", "beti", "ladki"]],
+  ["father", "child", ["पिता", "पिताजी", "पापा", "बाबूजी", "father", "dad", "daddy", "அப்பா", "தந்தை", "फादर", "डैडी", "டாடி", "papa", "pitaji", "babuji", "appa"]],
+  ["mother", "child", ["माँ", "मां", "माता", "अम्मा", "mother", "mom", "mum", "mummy", "அம்மா", "தாய்", "मम्मी", "मदर", "மம்மி", "maa", "mataji", "amma"]],
+  ["brother", "sibling", ["भाई", "भैया", "brother", "அண்ணன்", "தம்பி", "சகோதரர்", "ब्रदर", "bhai", "bhaiya"]],
+  ["sister", "sibling", ["बहन", "दीदी", "sister", "அக்கா", "தங்கை", "சகோதரி", "सिस्टर", "behen", "bahan", "didi"]],
 ];
 
 export function parseDeceasedRole(text: string): { role: DeceasedRole; relation: Relation; matched: string } | null {
@@ -87,10 +190,12 @@ export function parseDeceasedRole(text: string): { role: DeceasedRole; relation:
         if (ruledOut(before, after)) continue;
         return { role, relation, matched: nw };
       }
-      // Whole-token match for short words, so "सास" does not fire inside "सासाराम".
+      // Whole-token match for short words, so "सास" does not fire inside "सासाराम". Short Latin words
+      // match whole tokens only: "pati" is inside "patient", "appa" inside "apparently".
+      const prefixOk = /^[a-z]/.test(nw) ? nw.length >= 6 : nw.length >= 4;
       for (let i = 0; i < toks.length; i++) {
         const t = toks[i];
-        if (t !== nw && !(nw.length >= 4 && t.startsWith(nw))) continue;
+        if (t.replace(/['’]s$/, "") !== nw && !(prefixOk && t.startsWith(nw))) continue;
         if (ruledOut(toks.slice(0, i), toks.slice(i + 1))) continue;
         return { role, relation, matched: nw };
       }
@@ -135,8 +240,59 @@ const NAME_STOP = new Set(
     // Tamil
     "என்", "என்னுடைய", "பெயர்", "அவர்", "அவரது", "அவருடைய", "இறந்துவிட்டார்", "இறந்தார்", "காலமானார்", "நான்", "வயது", "அன்று", "தேதி", "திரு", "திருமதி",
     "நேற்று", "இன்று", "இரவு", "காலை", "மாலை", "திடீரென்று", "எங்கள்",
+
+    // Off-script speech: words that came out as "names" when people told the story their own way
+    // ("मेरे पति रोज़ की तरह काम पर गए थे", "I lost my wife Priya to dengue", "मैं सुनीता देवी बोल रही हूँ").
+    // Hindi
+    "रोज", "हमेशा", "तरह", "काम", "घर", "खेत", "दुकान", "बाजार", "अस्पताल", "हॉस्पिटल", "नदी", "तालाब", "नहर", "कुआं", "कुएं", "पुल",
+    "खबर", "आई", "आया", "बोल", "बोला", "बोली", "बोले", "बोलती", "बोलता", "बोलते", "बात", "कर", "करती", "करता", "करते", "रहती", "रहता",
+    "फेल", "डेथ", "बुढापे", "बुढापा", "वजह", "कारण", "ले", "लेकर", "बचा", "पाए", "सके", "अपने", "अपनी", "अपना", "वाले", "वाली",
+    "पहले", "बाद", "लगभग", "करीब", "थोडा", "मुझे", "हमें", "हमारी", "जो", "जिस", "वहां", "यहां", "गलत", "सही", "असल", "दरअसल",
+    "लेकिन", "मगर", "सब", "कुछ", "डॉक्टर", "पुलिस", "थाना", "थाने", "बैंक", "बीमा", "पैसा", "पैसे", "फॉर्म", "लास्ट", "वीक", "मंथ",
+    "एक्सपायर", "खत्म", "सिधार", "सिधारे", "छोड", "छोडकर", "कहा", "बताया", "मर", "मरे", "मारा", "मार", "हुआ", "रहीं", "गईं",
+    "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "बृहस्पतिवार", "शुक्रवार", "शनिवार", "रविवार",
+    // "हाँ, कोई बात नहीं" said where a name was asked
+    "कोई", "दिक्कत", "परेशानी", "समस्या", "प्रॉब्लम", "ठीक", "बिल्कुल", "बिलकुल", "ही", "नॉमिनी", "नामिनी",
+    // Hindi in Latin letters
+    "mere", "meri", "mera", "ka", "ki", "ke", "ko", "ne", "se", "mein", "me", "hai", "hain", "tha", "thi", "ho", "gaya", "gayi", "gai",
+    "gaye", "nahi", "nahin", "rahe", "raha", "rahi", "ji", "aur", "unka", "unki", "unke", "naam", "maut", "dehant", "kal", "aaj", "raat",
+    "subah", "shaam", "bhi", "toh", "par", "pe", "hua", "hui", "hue", "tarikh", "tareekh", "saal", "umar", "umr", "ek",
+    "haan", "haa", "han", "haanji", "theek", "thik", "sahi", "bilkul", "koi", "baat", "dikkat",
+    // English
+    "to", "for", "due", "because", "when", "while", "before", "then", "so", "but", "that", "there", "here", "speaking", "calling",
+    "myself", "expired", "death", "dead", "die", "dies", "him", "them", "they", "their", "us", "dear", "sir", "madam", "hello", "hi",
+    "please", "sorry", "just", "only", "also", "very", "really", "recently", "week", "month", "ago", "back", "home", "house", "work",
+    "working", "hospital", "field", "river", "pond", "well", "farm", "shop", "market", "were", "be", "being", "named", "called", "known",
+    "as", "it's", "its", "that's", "he's", "she's", "i'm", "wrong", "right", "correct", "actually", "not", "no", "yes", "okay", "ok",
+    "around", "about", "near", "into", "under", "over", "like", "said", "told", "doctor", "police", "bank", "insurance", "money",
+    "form", "some", "all", "any", "both", "took", "taken", "went", "came", "come", "go", "gone", "fell", "hit", "ran", "attack",
+    "failure", "where", "what", "how", "which", "whose", "do", "does", "did", "can", "could", "will", "would", "should", "must",
+    "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "written", "printed", "spelled", "spelt",
+    "problem", "worries", "fine", "sure", "nominee", "thanks", "thank", "you",
+    "लिखा", "लिखी", "लिखे", "लिखवाया",
+    // Tamil
+    "போன", "வாரம்", "மாதம்", "அவருக்கு", "எனக்கு", "ஆனா", "அப்போ", "அன்னைக்கு", "வீட்டில்", "வயலில்", "என்னோட", "எங்க",
+    "எங்களுடைய", "அவங்க", "அவள்", "அவன்", "இவர்", "தான்", "இல்லை", "இல்ல", "ஆமாம்", "சரி",
+    "திங்கள்", "செவ்வாய்", "புதன்", "வியாழன்", "ஞாயிறு",
   ].map(norm),
 );
+
+/**
+ * Tamil adds endings to a word ("இறந்துட்டார்", "மாரடைப்பால்", "ஆக்சிடென்ட்ல"), so a stop list of whole
+ * words misses most of them. These stems, and the stems of the cause words, are never the start of a name.
+ */
+const TA_STOP_STEMS = ["இறந்", "இறப்", "காலமா", "தவறி", "போயி", "போய்", "செத்", "மரண", "வயசு", "வயது", "தேதி", "நேத்", "நேற்", "ஆஸ்பத்திரி", "மருத்துவ"];
+
+/** English ordinals, which say the day of a date: "the twenty first of November". */
+const ORDINALS: Record<string, string> = {
+  first: "one", second: "two", third: "three", fourth: "four", fifth: "five", sixth: "six", seventh: "seven", eighth: "eight",
+  ninth: "nine", tenth: "ten", eleventh: "eleven", twelfth: "twelve", thirteenth: "thirteen", fourteenth: "fourteen",
+  fifteenth: "fifteen", sixteenth: "sixteen", seventeenth: "seventeen", eighteenth: "eighteen", nineteenth: "nineteen",
+  twentieth: "twenty", thirtieth: "thirty",
+};
+
+/** Honorifics that may sit between the relation word and the name: "मेरे पति स्वर्गीय रमेश", "my father, late Mr Rao". */
+const HONORIFIC = new Set(["जी", "श्री", "श्रीमती", "स्वर्गीय", "स्व", "स्वर्गवासी", "late", "mr", "mrs", "shri", "smt", "திரு", "திருமதி", "அமரர்"].map(norm));
 
 const MONTH_WORDS: Array<[number, string[]]> = [
   [1, ["जनवरी", "january", "jan", "ஜனவரி"]],
@@ -155,15 +311,28 @@ const MONTH_WORDS: Array<[number, string[]]> = [
 const MONTH_LOOKUP = new Map<string, number>();
 for (const [m, ws] of MONTH_WORDS) for (const w of ws) MONTH_LOOKUP.set(norm(w), m);
 
+export function mentionsMonth(text: string): boolean {
+  return tokens(text).some((t) => MONTH_LOOKUP.has(t));
+}
+
 function isNameToken(t: string): boolean {
   if (NAME_STOP.has(t)) return false;
   if (MONTH_LOOKUP.has(t)) return false;
   if (wordValue(t) != null) return false;
+  if (t in ORDINALS) return false;
   if (/\d/.test(t)) return false;
   if (CAUSE_TOKENS.has(t)) return false;
   if (ROLE_TOKENS.has(t)) return false;
   if (t.length < 2) return false;
+  if (/[஀-௿]/.test(t) && (TA_STOP_STEMS.some((s) => t.startsWith(s)) || taCauseStems().some((s) => t.startsWith(s)))) return false;
   return true;
+}
+
+let taStems: string[] | null = null;
+/** "மாரடைப்பு" -> "மாரடைப்ப", which starts "மாரடைப்பால்" (of a heart attack). */
+function taCauseStems(): string[] {
+  taStems ??= [...CAUSE_TOKENS].filter((w) => /[஀-௿]/.test(w)).map((w) => w.replace(/ு$/, "")).filter((w) => w.length >= 4);
+  return taStems;
 }
 
 /** Reads a person's name from speech, in Latin script for the English form. */
@@ -175,14 +344,21 @@ export function parseName(text: string, opts: { after?: string | null } = {}): s
 export function parseNameParts(text: string, opts: { after?: string | null } = {}): { latin: string; spoken: string } | null {
   const toks = tokens(text);
   let start = -1;
-  const nameIdx = toks.findIndex((t) => t === norm("नाम") || t === "name" || t === norm("பெயர்"));
+  const nameIdx = toks.findIndex((t) => t === norm("नाम") || t === "name" || t === norm("பெயர்") || t === "naam");
   if (nameIdx >= 0) {
     // "नाम रमेश कुमार था" / "name is Ramesh" / "பெயர் முருகன்"
     start = nameIdx + 1;
     while (start < toks.length && NAME_STOP.has(toks[start])) start++;
   } else if (opts.after) {
-    const i = toks.findIndex((t) => t === opts.after || t.startsWith(opts.after!));
-    if (i >= 0) start = i + 1;
+    // The name follows the relation word directly ("मेरे पति रमेश कुमार", "my brother Raju"), with at most
+    // an honorific between. Anything else there ("मेरे पति रोज़ की तरह...", "my husband expired") means the
+    // story did not name them, and the name is asked for next.
+    const after = opts.after;
+    const i = toks.findIndex((t) => t.replace(/['’]s$/, "") === after || (!/^[a-z]/.test(after) || after.length >= 6 ? t.startsWith(after) : false));
+    if (i < 0) return null;
+    start = i + 1;
+    while (start < toks.length && HONORIFIC.has(toks[start])) start++;
+    if (start >= toks.length || !isNameToken(toks[start])) return null;
   }
   if (start < 0) {
     // Tamil puts the name before "பெயர்": "என் பெயர் செல்வி" handled above; "செல்வி என் பெயர்" here.
@@ -226,6 +402,71 @@ function dayValue(tok: string): number | null {
   return null;
 }
 
+/** Hindi ordinals people use for the first days of a month: "पहली तारीख". */
+const HI_ORDINAL_DAYS: Record<string, number> = { [norm("पहली")]: 1, [norm("दूसरी")]: 2, [norm("तीसरी")]: 3, [norm("चौथी")]: 4 };
+
+/** Words that mark a bare number as a day of the month: "बीस तारीख", "இருபதாம் தேதி", "the 20th". */
+const DAY_MARKERS = new Set(["तारीख", "तारीख़", "tarikh", "tareekh", "date", "தேதி"].map(norm));
+const LAST_MONTH = ["पिछले महीने", "पिछले मंथ", "पिछला महीना", "last month", "pichle mahine", "போன மாதம்", "போன மாசம்", "கடந்த மாதம்"];
+
+/** "twenty first" -> "21", "the twentieth" -> "20": ordinals as plain numbers, then joined like cardinals. */
+function dateTokens(text: string): string[] {
+  return joinTens(tokens(text).map((t) => ORDINALS[t] ?? t));
+}
+
+/**
+ * A day said with no month: "बीस तारीख को", "the 20th", "இருபதாம் தேதி", "पिछले महीने की पंद्रह तारीख".
+ * The month is the current one (or the last, if that day has not come yet this month, or the speaker
+ * said "last month"). Returns null when no day-of-month marker is there, so "पचास साल" is not a date.
+ */
+function dayOnlyDate(text: string, today: ISODate): ISODate | null {
+  const raw = tokens(text);
+  const toks = dateTokens(text);
+  let day: number | null = null;
+  for (let i = 0; i < toks.length && day == null; i++) {
+    const t = toks[i];
+    if (DAY_MARKERS.has(t) && i > 0) day = HI_ORDINAL_DAYS[toks[i - 1]] ?? dayValue(toks[i - 1]);
+    // "the 20th" / "20th": an ordinal suffix is itself the marker. So is a spoken ordinal ("the twentieth").
+    else if (/^\d{1,2}(st|nd|rd|th)$/.test(t)) day = dayValue(t);
+    // Tamil fuses the ordinal: "இருபதாம்" (twentieth).
+    else if (/ாம்$/.test(t) && dayValue(t) != null) day = dayValue(t);
+  }
+  // A spoken ordinal after "the": "on the twentieth", "the twenty first". Not "first he had a fever".
+  const ord = raw.findIndex((t, i) => t in ORDINALS && (raw[i - 1] === "the" || (/^(twenty|thirty)$/.test(raw[i - 1] ?? "") && raw[i - 2] === "the")));
+  if (day == null && ord >= 0) {
+    const joined = dateTokens(raw.slice(Math.max(0, ord - 1), ord + 1).join(" "));
+    day = dayValue(joined[joined.length - 1]);
+  }
+  if (day == null || day < 1 || day > 31) return null;
+  let y = +today.slice(0, 4);
+  let m = +today.slice(5, 7);
+  const back = () => {
+    m -= 1;
+    if (m === 0) {
+      m = 12;
+      y -= 1;
+    }
+  };
+  if (has(text, LAST_MONTH)) back();
+  else if (day > +today.slice(8, 10)) back();
+  const s = `${y}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return isISODate(s) && cmp(s, today) <= 0 ? s : null;
+}
+
+/** Said without naming the month ("बीस तारीख", "कल", "three days ago"), so the voice reads the date back. */
+export function dateNeedsReadback(text: string, today: ISODate): boolean {
+  if (!parseDate(text, today)) return false;
+  return !tokens(text).some((t) => MONTH_LOOKUP.has(t)) && !/\d{1,2}[\/.\-]\d{1,2}/.test(norm(text));
+}
+
+/** "पिछले हफ़्ते", "last week", "a few days ago": a time, but not a date the form can take. */
+export function saysVagueTime(text: string): boolean {
+  return has(text, [
+    "पिछले हफ्ते", "पिछले हफ़्ते", "पिछले सप्ताह", "कुछ दिन पहले", "कुछ दिनों पहले", "थोड़े दिन पहले", "last week", "few days ago", "some days ago",
+    "a while ago", "recently", "pichle hafte", "kuch din pehle", "போன வாரம்", "கடந்த வாரம்", "சில நாட்களுக்கு முன்",
+  ]);
+}
+
 /** Parses a date said aloud. Without a year, picks the most recent such date not after today. */
 export function parseDate(text: string, today: ISODate): ISODate | null {
   const raw = norm(text);
@@ -250,7 +491,7 @@ export function parseDate(text: string, today: ISODate): ISODate | null {
   if (matchesAny(text, ["आज", "today", "இன்று"])) return today;
 
   // Day + month name (either order), optional year
-  const toks = tokens(text);
+  const toks = dateTokens(text);
   for (let i = 0; i < toks.length; i++) {
     const m = MONTH_LOOKUP.get(toks[i]);
     if (!m) continue;
@@ -269,7 +510,7 @@ export function parseDate(text: string, today: ISODate): ISODate | null {
     const out = pickYear(day, m, year, today);
     if (out) return out;
   }
-  return null;
+  return dayOnlyDate(text, today);
 }
 
 function pickYear(d: number, m: number, y: number | null, today: ISODate): ISODate | null {
@@ -350,18 +591,35 @@ export function saysSameDay(text: string): boolean {
 // Cause of death
 // ---------------------------------------------------------------------------------------------
 
+/** Old age and "natural death": no accident, so for the schemes the same as an illness. */
+const NATURAL_WORDS = ["बुढ़ापा", "बुढ़ापे", "वृद्धावस्था", "स्वाभाविक मृत्यु", "प्राकृतिक मृत्यु", "old age", "natural death", "natural causes", "முதுமை", "வயது முதிர்வு", "இயற்கை மரணம்"];
+
+/** What the form says when the family said old age or a natural death; null otherwise. */
+export function naturalDeathText(text: string): string | null {
+  if (!matchesAny(text, NATURAL_WORDS)) return null;
+  return matchesAny(text, ["बुढ़ापा", "बुढ़ापे", "वृद्धावस्था", "old age", "முதுமை", "வயது முதிர்வு"]) ? "Natural death (old age)" : "Natural death";
+}
+
 const CAUSES: Array<[CauseKind, string[]]> = [
-  ["snakebite", ["सांप", "साँप", "सर्प", "snake", "பாம்பு"]],
+  ["snakebite", ["सांप", "साँप", "सर्प", "साप", "snake", "saanp", "sanp", "saap", "பாம்பு"]],
   ["fall_from_tree", ["पेड़ से", "पेड से", "पेड़ पर से", "fell from a tree", "fall from tree", "fell from tree", "மரத்திலிருந்து", "மரத்தில் இருந்து"]],
   ["lightning", ["बिजली गिर", "ठनका", "वज्रपात", "आकाशीय बिजली", "lightning", "மின்னல்"]],
-  ["electrocution", ["करंट", "बिजली का झटका", "बिजली के तार", "electric shock", "electrocut", "மின்சாரம்", "கரண்ட்"]],
-  ["drowning", ["डूब", "डूबने", "डूबकर", "डूबे", "drown", "நீரில் மூழ்கி", "மூழ்கி"]],
+  ["electrocution", ["करंट", "करेंट", "बिजली का झटका", "बिजली के तार", "शॉक लग", "electric shock", "electrocut", "current lag", "current laga", "shock lag", "மின்சாரம்", "கரண்ட்"]],
+  ["drowning", ["डूब", "डूबने", "डूबकर", "डूबे", "drown", "doob", "doobne", "dub gaye", "dub gaya", "நீரில் மூழ்கி", "மூழ்கி"]],
   ["fire_burns", ["आग", "जल गए", "जलने", "fire", "burn", "தீ விபத்து", "தீயில்"]],
   ["animal_attack", ["हाथी", "बाघ", "तेंदुआ", "भालू", "सांड", "जानवर", "elephant", "tiger", "leopard", "bull", "animal", "யானை", "புலி"]],
   ["fall", ["छत से", "ऊंचाई से", "सीढ़ी से", "fell from", "roof", "மாடியிலிருந்து", "கீழே விழுந்து"]],
-  ["road_accident", ["सड़क", "सडक", "रोड", "ट्रक", "गाड़ी", "गाडी", "बाइक", "मोटरसाइकिल", "टक्कर", "ट्रैक्टर", "हाईवे", "road", "truck", "bike", "motorcycle", "car", "tractor", "highway", "hit by", "சாலை", "லாரி", "பைக்", "வண்டி", "பேருந்து"]],
-  ["illness", ["बीमार", "बीमारी", "बुखार", "कैंसर", "हार्ट", "दिल का दौरा", "दिल की बीमारी", "टीबी", "शुगर", "किडनी", "लीवर", "पीलिया", "कोरोना", "illness", "ill", "sick", "fever", "heart", "cancer", "disease", "tb", "kidney", "stroke", "காய்ச்சல்", "நோய்", "மாரடைப்பு", "புற்றுநோய்", "உடல்நலம்"]],
-  ["other_accident", ["दुर्घटना", "हादसा", "एक्सीडेंट", "accident", "விபத்து"]],
+  ["road_accident", ["सड़क", "सडक", "रोड", "ट्रक", "गाड़ी", "गाडी", "बाइक", "मोटरसाइकिल", "टक्कर", "ट्रैक्टर", "हाईवे", "road", "truck", "bike", "motorcycle", "car", "tractor", "highway", "hit by", "sadak", "gaadi", "gadi", "takkar", "சாலை", "லாரி", "பைக்", "வண்டி", "பேருந்து"]],
+  ["illness", [
+    "बीमार", "बीमारी", "बुखार", "कैंसर", "हार्ट", "दिल का दौरा", "दिल की बीमारी", "टीबी", "शुगर", "किडनी", "लीवर", "पीलिया", "कोरोना",
+    "डेंगू", "मलेरिया", "कोविड", "लकवा", "स्ट्रोक", "बीपी", "ब्लड प्रेशर", "दमा", "निमोनिया",
+    "illness", "ill", "sick", "fever", "heart", "cancer", "disease", "tb", "kidney", "stroke", "dengue", "malaria", "covid", "corona",
+    "paralysis", "bp", "blood pressure", "asthma", "pneumonia", "bimari", "bimaar", "bukhar",
+    "காய்ச்சல்", "நோய்", "மாரடைப்பு", "புற்றுநோய்", "உடல்நலம்", "டெங்கு", "மலேரியா", "கொரோனா", "கோவிட்", "ஹார்ட்", "பக்கவாதம்", "சுகர்",
+    // Not an illness, but the same for the schemes: a death that was not an accident.
+    ...NATURAL_WORDS,
+  ]],
+  ["other_accident", ["दुर्घटना", "हादसा", "एक्सीडेंट", "एक्सिडेंट", "ऐक्सिडेंट", "accident", "durghatna", "hadsa", "விபத்து", "ஆக்சிடென்ட்", "ஆக்ஸிடென்ட்", "ஆக்சிடெண்ட்", "ஆக்ஸிடெண்ட்"]],
 ];
 
 const CAUSE_TOKENS = new Set(CAUSES.flatMap(([, ws]) => ws.filter((w) => !w.includes(" ")).map(norm)));
@@ -374,24 +632,42 @@ export function parseCause(text: string): CauseKind | null {
   return null;
 }
 
-const VEHICLES: Array<[string, string[]]> = [
-  ["truck", ["ट्रक", "truck", "லாரி"]],
-  ["bus", ["बस ", "bus", "பேருந்து", "பஸ்"]],
+// Hindi and English words are matched whole ("कार" is not in "सरकार", "car" is not in "card"); Tamil
+// adds endings ("லாரியில்"), so its words are matched inside the text. Hindi "बस" also means "just"
+// ("बस अचानक"), so it counts only with a case word after it: "बस ने", "बस से".
+const VEHICLES: Array<[string, Array<string | RegExp>]> = [
+  ["truck", ["ट्रक", "truck", "trucks", "lorry", "லாரி"]],
+  ["bus", [/बस\s+(ने|से|की|का|के|में|पर|वाले)(\s|$)/, "bus", "buses", "பேருந்து", "பஸ்"]],
   ["tractor", ["ट्रैक्टर", "tractor", "டிராக்டர்"]],
-  ["car", ["कार", "car ", "கார்"]],
-  ["motorcycle", ["बाइक", "मोटरसाइकिल", "motorcycle", "bike", "பைக்", "மோட்டார் சைக்கிள்"]],
+  ["car", ["कार", "car", "cars", "கார்"]],
+  ["motorcycle", ["बाइक", "मोटरसाइकिल", "motorcycle", "motorbike", "bike", "பைக்", "மோட்டார் சைக்கிள்"]],
   ["auto-rickshaw", ["ऑटो", "auto", "ஆட்டோ"]],
   ["train", ["ट्रेन", "रेल", "train", "ரயில்"]],
 ];
 
+/** Places named after a vehicle: "near the bus stand" is where it happened, not what hit him. */
+const VEHICLE_PLACES =
+  /(bus\s*(stand|stop|adda|depot|station)|बस\s*(स्टैंड|स्टेंड|स्टॉप|अड्डा|अड्डे|डिपो)|(பஸ்|பேருந்து)\s*(ஸ்டாண்ட்|ஸ்டாப்|நிலைய\S*)|(railway|train)\s*station|रेलवे\s*स्टेशन|auto\s*stand|ऑटो\s*स्टैंड|car\s*park)/g;
+
+function vehiclesIn(text: string): string[] {
+  const t = norm(text).replace(VEHICLE_PLACES, " ");
+  const toks = new Set(tokens(t));
+  const hit = (w: string | RegExp) => {
+    if (w instanceof RegExp) return w.test(t);
+    const n = norm(w);
+    return /[஀-௿]/.test(n) || n.includes(" ") ? t.includes(n) : toks.has(n);
+  };
+  return VEHICLES.filter(([, ws]) => ws.some(hit)).map(([v]) => v);
+}
+
 /** A short English description for "(8) Nature of accident", e.g. "Road accident: truck hit his motorcycle". */
 export function parseAccidentNature(text: string, cause: CauseKind | null, deceasedRole: DeceasedRole | null): string | null {
-  const t = " " + norm(text) + " ";
-  const found = VEHICLES.filter(([, ws]) => ws.some((w) => t.includes(norm(w)))).map(([v]) => v);
+  const found = vehiclesIn(text);
   const pron = deceasedRole && ["wife", "daughter", "mother", "sister", "mother_in_law"].includes(deceasedRole) ? "her" : "his";
   if (cause === "road_accident" || (!cause && found.length)) {
     if (found.length >= 2) {
-      const own = found.find((v) => v === "motorcycle" || v === "car") ?? found[1];
+      // The family's own vehicle: the bike if there is one ("car ne bike ko maara"), else the car.
+      const own = found.includes("motorcycle") ? "motorcycle" : found.includes("car") ? "car" : found[1];
       const other = found.find((v) => v !== own) ?? found[0];
       return `Road accident: ${other} hit ${pron} ${own}`;
     }
@@ -598,6 +874,36 @@ export function parseAge(text: string): number | null {
     const v = wordValue(toks[i]);
     if (v != null && v >= 1 && v <= 110) return v;
   }
+  // No age word: "he was 62", "she was only forty", "पचास के थे".
+  return ageAfter(toks, ["he", "she"], ["was", "is"]) ?? ageBefore(toks, [norm("के"), norm("की")], [norm("थे"), norm("थी"), norm("थीं")]);
+}
+
+/** "I am 28", "I'm twenty eight": the person speaking, for "your age". Not part of parseAge, which is about the deceased. */
+export function parseSelfAge(text: string): number | null {
+  const toks = joinTens(tokens(text));
+  return ageAfter(toks, ["i"], ["am"]) ?? ageAfter(toks, [], ["i'm", "im"]);
+}
+
+/** Words after a number that make it something other than an age: "he was 2 days in hospital". */
+const NOT_AGE_UNITS = new Set(["day", "days", "week", "weeks", "month", "months", "hour", "hours", "minute", "minutes", "pm", "am", "o'clock", "km", "kilometres", "kilometers", "times", "th", "st", "nd", "rd"]);
+
+function ageAfter(toks: string[], subjects: string[], verbs: string[]): number | null {
+  for (let i = 0; i < toks.length; i++) {
+    if (!verbs.includes(toks[i]) || (subjects.length && !subjects.includes(toks[i - 1]))) continue;
+    let j = i + 1;
+    if (["only", "just", "about", "around", "nearly", "almost"].includes(toks[j])) j++;
+    const v = wordValue(toks[j] ?? "");
+    if (v != null && v >= 1 && v <= 110 && !NOT_AGE_UNITS.has(toks[j + 1] ?? "")) return v;
+  }
+  return null;
+}
+
+function ageBefore(toks: string[], markers: string[], ends: string[]): number | null {
+  for (let i = 1; i + 1 < toks.length; i++) {
+    if (!markers.includes(toks[i]) || !ends.includes(toks[i + 1])) continue;
+    const v = wordValue(toks[i - 1]);
+    if (v != null && v >= 1 && v <= 110) return v;
+  }
   return null;
 }
 
@@ -680,7 +986,9 @@ const NEGATION = /(नहीं|नही|ना\b|बाकी|बनवान�
 export function parseDocs(text: string): { have: DocKey[]; missing: DocKey[]; all: boolean } {
   const have = new Set<DocKey>();
   const missing = new Set<DocKey>();
-  const all = has(text, ["सब है", "सब हैं", "सारे", "सभी", "all of them", "everything", "எல்லாம் இருக்கு", "எல்லாமே"]) && !NEGATION.test(text);
+  const all =
+    has(text, ["सब है", "सब हैं", "सब कुछ", "सारे", "सभी", "sab hai", "sab kuch", "sab kuchh", "all of them", "all the papers", "all papers", "all the documents", "everything", "எல்லாம் இருக்கு", "எல்லாமே"]) &&
+    !NEGATION.test(text);
   const clauses = text.split(/[,।.;]|\s+(?:और|लेकिन|पर|मगर|but|and|ஆனால்|மற்றும்)\s+/i);
   for (const c of clauses) {
     const neg = NEGATION.test(c);
@@ -696,13 +1004,25 @@ export function parseDocs(text: string): { have: DocKey[]; missing: DocKey[]; al
 // Free questions the family may ask mid-form
 // ---------------------------------------------------------------------------------------------
 
-export type FaqId = "how_much" | "how_long" | "late" | "where_fir" | "where_pm" | "cost" | "who_decides" | "aadhaar";
+export type FaqId = "how_much" | "how_long" | "late" | "where_fir" | "where_pm" | "cost" | "who_decides" | "aadhaar" | "what_is" | "who_are_you";
+
+/**
+ * A question, even when the speech recogniser drops the "?": a question word, an English question opening
+ * ("do I", "is this"), or the Hindi future of obligation ("देना पड़ेगा?", "लगेगा?").
+ */
+const QUESTION =
+  /[?？]|क्या|कितना|कितने|कब|कहां|कैसे|कौन|पडेगा|पडेगी|पडेंगे|लगेगा|लगेगी|लगेंगे|\b(how|what|when|where|who|which|kya|kitna|kab|kaun)\b|^\s*(do|does|is|are|will|can|should|could|would|did|am)\b|எவ்வளவு|எப்போது|எங்கே|எப்படி|என்ன|யார்|இலவசமா/;
 
 export function parseFaq(text: string): FaqId | null {
-  const q = /[?？]|क्या|कितना|कितने|कब|कहाँ|कहां|कैसे|how|what|when|where|எவ்வளவு|எப்போது|எங்கே|எப்படி|என்ன/i.test(text);
-  if (!q) return null;
+  // norm(): no nukta or chandrabindu, lower case. Recognisers differ on both.
+  if (!QUESTION.test(norm(text))) return null;
+  // Before "how much" and the rest: "who are you" and "what is PMSBY" share their question words.
+  if (has(text, ["who are you", "are you a person", "are you human", "are you a robot", "are you the bank", "are you from the bank", "तुम कौन", "आप कौन", "कौन बोल रहा", "कौन बोल रही", "aap kaun", "நீங்க யார்", "நீங்கள் யார்"])) return "who_are_you";
+  if (has(text, ["pmsby", "pmjjby", "पीएमएसबीवाई", "पीएमजेजेबीवाई", "सुरक्षा बीमा क्या", "जीवन ज्योति क्या", "कौन सा बीमा", "कौन सी योजना", "ये बीमा क्या", "यह बीमा क्या", "which insurance", "what insurance", "what scheme", "which scheme", "what is this scheme", "என்ன காப்பீடு", "என்ன திட்டம்", "எந்த காப்பீடு"])) return "what_is";
+  if (has(text, ["फ्री", "मुफ्त", "मुफ़्त", "पैसा देना", "पैसे देने", "पैसा तो नहीं", "पैसे तो नहीं", "free", "pay anything", "have to pay", "need to pay", "paise dene", "இலவசம", "காசு கொடுக்க", "பணம் கட்ட"])) return "cost";
   if (has(text, ["कितना पैसा", "कितने पैसे", "कितनी रकम", "how much", "எவ்வளவு பணம்", "எவ்வளவு கிடைக்கும்"])) return "how_much";
-  if (has(text, ["देर", "लेट", "30 दिन", "तीस दिन", "late", "too late", "deadline", "தாமதம்", "30 நாள்"])) return "late";
+  // Not bare "late": "my late husband" is how many people say he has died.
+  if (has(text, ["देर", "लेट", "30 दिन", "तीस दिन", "too late", "is it late", "am i late", "late now", "deadline", "தாமதம்", "30 நாள்"])) return "late";
   if (has(text, ["कितने दिन", "कब तक", "कब मिलेगा", "how long", "when will", "எப்போது கிடைக்கும்", "எத்தனை நாள்"])) return "how_long";
   if (has(text, ["एफआईआर कहाँ", "एफआईआर कहां", "fir कहाँ", "where fir", "get the fir", "எஃப்ஐஆர் எங்கே"])) return "where_fir";
   if (has(text, ["पोस्टमार्टम कहाँ", "पोस्टमार्टम कहां", "post mortem where", "where post", "பிரேத பரிசோதனை எங்கே"])) return "where_pm";

@@ -14,7 +14,12 @@ import { CAUSE_SPOKEN, DOC_SPOKEN, SCHEME_SPOKEN, bankSpoken, joinList, lakh, ru
 import { cmp, formatSpoken, isISODate, type ISODate } from "./dates";
 import type { FieldId } from "./formmap";
 import {
+  asksLater,
   asksRepeat,
+  courtesy,
+  dateNeedsReadback,
+  mentionsMonth,
+  naturalDeathText,
   parseAccidentNature,
   parseAccount,
   parseAddress,
@@ -26,6 +31,7 @@ import {
   parseDeceasedRole,
   parseDocs,
   parseFaq,
+  parseSelfAge,
   parseIfsc,
   parseKyc,
   parseMobile,
@@ -37,10 +43,11 @@ import {
   saysDontKnow,
   saysNomineePredeceased,
   saysSameDay,
+  saysVagueTime,
   storyPlaceClause,
   type FaqId,
 } from "./nlu";
-import { firstNumber, readBackDigits, readBackLetters, spokenDigits } from "./numbers";
+import { firstNumber, norm, readBackDigits, readBackLetters, spokenDigits } from "./numbers";
 import { assess, buildChecklist, carryList, formsToFile, primaryScheme, type Assessment, type DocRoute, type SchemeDecision } from "./rules";
 import { titleCase } from "./translit";
 import {
@@ -290,6 +297,50 @@ const SKIPPABLE = new Set<Step>(["age", "accidentTime", "accidentPlace", "pin", 
 
 const MAX_RETRIES = 2;
 
+/**
+ * Where a spoken correction of the deceased's name, death date or age is listened for: the questions
+ * about the death itself. Not the address, village or nominee steps, where "नाम" is a place or another
+ * person's name.
+ */
+const CORRECTABLE_AT = new Set<Step>(["deathDate", "cause", "accidentWhen", "accidentTime", "age", "passbook", "continueAnyway"]);
+
+const CORRECTION_CUE = /(नहीं|नही|गलत|सही|असल में|दरअसल|बदल|wrong|\bnot\b|actually|correct|change|mistake|galat|nahi|தவறு|இல்லை|இல்ல|மாத்த|மாற்ற)/;
+
+/** Hindi and Tamil put the "no" after what is ruled out ("रमेश नहीं"); English puts "not" before it ("not Ramesh"). */
+const NEG_AFTER_WORDS = new Set(["नहीं", "नही", "गलत", "galat", "nahi", "nahin", "wrong", "இல்லை", "இல்ல", "தவறு"].map(norm));
+const NEG_BEFORE_WORDS = new Set(["not"]);
+
+/**
+ * The parts of a correction that say the new value: "नहीं, नाम रमेश नहीं, सुरेश कुमार है" keeps
+ * "सुरेश कुमार है"; "no, his name is Suresh, not Ramesh" keeps "his name is Suresh".
+ */
+function keptClauses(text: string): string[] {
+  const out: string[] = [];
+  for (const clause of text.normalize("NFC").split(/[,.;!?।]+/)) {
+    let seg: string[] = [];
+    let negateNext = false;
+    const flush = (negated: boolean) => {
+      if (seg.length && !negated) out.push(seg.join(" "));
+      seg = [];
+    };
+    for (const w of clause.split(/\s+/).filter(Boolean)) {
+      const n = norm(w);
+      if (NEG_AFTER_WORDS.has(n)) {
+        flush(true);
+        negateNext = false;
+      } else if (NEG_BEFORE_WORDS.has(n)) {
+        flush(negateNext);
+        negateNext = true;
+      } else if (n === "no") {
+        flush(negateNext);
+        negateNext = false;
+      } else seg.push(w);
+    }
+    flush(negateNext);
+  }
+  return out;
+}
+
 const ROLE_PHRASE: Record<Lang, Record<DeceasedRole, string>> = {
   hi: {
     husband: "आपके पति", wife: "आपकी पत्नी", son: "आपके बेटे", daughter: "आपकी बेटी", father: "आपके पिताजी", mother: "आपकी माँ",
@@ -305,15 +356,33 @@ const ROLE_PHRASE: Record<Lang, Record<DeceasedRole, string>> = {
   },
 };
 
+// Tamil words are stems, as Tamil adds endings: "மாரடைப்ப" is in "மாரடைப்பு" and "மாரடைப்பால்".
 const ILLNESS_DETAIL: Array<[string, string[]]> = [
-  ["heart attack", ["दिल का दौरा", "हार्ट अटैक", "हार्ट", "heart attack", "heart", "மாரடைப்பு"]],
-  ["cancer", ["कैंसर", "cancer", "புற்றுநோய்"]],
-  ["tuberculosis", ["टीबी", "tb", "tuberculosis", "காசநோய்"]],
+  ["heart attack", ["दिल का दौरा", "हार्ट अटैक", "हार्ट", "heart attack", "heart", "மாரடைப்ப", "ஹார்ட்"]],
+  ["cancer", ["कैंसर", "cancer", "புற்றுநோய", "கேன்சர"]],
+  ["tuberculosis", ["टीबी", "tb", "tuberculosis", "காசநோய", "டிபி"]],
   ["kidney failure", ["किडनी", "kidney", "சிறுநீரக"]],
-  ["stroke", ["लकवा", "स्ट्रोक", "stroke", "பக்கவாதம்"]],
-  ["fever", ["बुखार", "fever", "காய்ச்சல்"]],
+  ["stroke", ["लकवा", "स्ट्रोक", "stroke", "பக்கவாத"]],
+  ["fever", ["बुखार", "fever", "காய்ச்சல"]],
   ["jaundice", ["पीलिया", "jaundice", "மஞ்சள் காமாலை"]],
+  ["dengue", ["डेंगू", "dengue", "டெங்கு"]],
+  ["malaria", ["मलेरिया", "malaria", "மலேரியா"]],
+  ["COVID-19", ["कोविड", "कोरोना", "covid", "corona", "கோவிட்", "கொரோனா"]],
 ];
+
+/** The illness as said back. Hindi in the form that takes "से" ("दिल के दौरे से"), as the recap adds it. */
+const ILLNESS_SPOKEN: Record<string, { hi: string; ta: string }> = {
+  "heart attack": { hi: "दिल के दौरे", ta: "மாரடைப்பு" },
+  cancer: { hi: "कैंसर", ta: "புற்றுநோய்" },
+  tuberculosis: { hi: "टीबी", ta: "காசநோய்" },
+  "kidney failure": { hi: "किडनी की बीमारी", ta: "சிறுநீரகக் கோளாறு" },
+  stroke: { hi: "लकवे", ta: "பக்கவாதம்" },
+  fever: { hi: "बुखार", ta: "காய்ச்சல்" },
+  jaundice: { hi: "पीलिया", ta: "மஞ்சள் காமாலை" },
+  dengue: { hi: "डेंगू", ta: "டெங்கு" },
+  malaria: { hi: "मलेरिया", ta: "மலேரியா" },
+  "COVID-19": { hi: "कोविड", ta: "கோவிட்" },
+};
 
 /**
  * The deceased as Aasra says them in the conversation language: the name in the script it was spoken
@@ -450,8 +519,12 @@ class Turn {
     }
     if (this.s.step === "done" || this.s.step === "ended") {
       const faq = parseFaq(t);
+      const nice = courtesy(t);
       if (faq) this.answerFaq(faq, false);
-      else this.sayKey(this.s.step === "done" ? "done_again" : "ended_again");
+      else {
+        if (nice) this.sayKey(nice === "greeting" ? "greet_back" : "thanks_back");
+        this.sayKey(this.s.step === "done" ? "done_again" : "ended_again");
+      }
       return;
     }
     if (this.s.confirm) {
@@ -462,9 +535,28 @@ class Turn {
       this.reask();
       return;
     }
+    const nice = courtesy(t);
+    if (nice) {
+      // "नमस्ते", "hello?", "धन्यवाद जी": answered in kind, not counted as a missed answer.
+      this.sayKey(nice === "greeting" ? "greet_back" : "thanks_back");
+      this.reask();
+      return;
+    }
+    if (asksLater(t) && !this.looksLikeAnswer()) {
+      // Not a "no", and not an answer: the conversation waits where it is.
+      this.sayKey("later_ok");
+      return;
+    }
     const faq = parseFaq(t);
     if (faq && !this.looksLikeAnswer()) {
       this.answerFaq(faq, true);
+      return;
+    }
+    // A correction may come with the answer ("नाम सुरेश है, और तारीख बीस नवंबर"): then take both.
+    if (this.tryCorrection() && !this.looksLikeAnswer()) {
+      // "It was not an accident": the open accident question no longer applies, so move on.
+      if (this.applies(this.s.step) && !this.isDone(this.s.step)) this.reask();
+      else this.advance();
       return;
     }
     const ok = this.fillStep(this.s.step);
@@ -525,6 +617,64 @@ class Turn {
     }
   }
 
+  /**
+   * "नहीं, नाम रमेश नहीं, सुरेश कुमार है", "तारीख गलत है, इक्कीस नवंबर थी", "the age is wrong, he was 52":
+   * a fix to something already written, said while another question is open. Changes that line, says so,
+   * and asks the open question again. Date and age only before the verdict, which was worked out from
+   * them; after it, they are changed on the form.
+   */
+  private tryCorrection(): boolean {
+    const t = this.text;
+    const step = this.s.step;
+    const c = this.s.claim;
+    if (!CORRECTABLE_AT.has(step)) return false;
+    const parts = keptClauses(t);
+    const done: string[] = [];
+    if (step !== "name" && /(नाम|naam|\bname\b|பெயர்)/i.test(t)) {
+      const n = parts.map((p) => parseNameParts(p)).filter((x) => !!x).pop();
+      if (n && n.latin !== c.deceasedName) {
+        this.set("deceasedName", n.latin);
+        this.s.spokenName = n.spoken;
+        done.push(say(this.lang, "corrected_name", { name: this.who() }));
+      }
+    }
+    const cue = CORRECTION_CUE.test(norm(t));
+    if (cue && !this.s.verdictGiven && step !== "deathDate" && step !== "accidentWhen" && (/(तारीख|tarikh|\bdate\b|தேதி)/i.test(norm(t)) || mentionsMonth(t))) {
+      const d = parts.map((p) => parseDate(p, this.today)).filter((x): x is ISODate => !!x).pop();
+      if (d && d !== c.deathDate) {
+        this.set("deathDate", d);
+        if (c.accidentSameDay) this.set("accidentDate", d);
+        done.push(say(this.lang, "corrected_date", { date: formatSpoken(d, this.lang) }));
+      }
+    }
+    if (cue && !this.s.verdictGiven && step !== "age" && /(उम्र|आयु|umar|umr|\bage\b|\baged\b|வயது|வயசு)/i.test(norm(t))) {
+      const a = parts.map((p) => parseAge(p) ?? firstNumber(p, 1, 110)).filter((x): x is number => x != null).pop();
+      if (a != null && a !== c.deceasedAge) {
+        this.set("deceasedAge", a);
+        done.push(say(this.lang, "corrected_age", { n: a }));
+      }
+    }
+    // "पता नहीं" at the cause question, then "डॉक्टर ने बोला हार्ट अटैक" later; or "accident नहीं था, बीमारी थी".
+    // Only a change between an accident and not, so "पासबुक एक्सीडेंट में खो गई" does not turn a road
+    // accident into "other accident".
+    if (!this.s.verdictGiven && step !== "cause" && (cue || c.cause === "unknown")) {
+      const clause = parts.filter((p) => !!parseCause(p)).pop();
+      const k = clause ? parseCause(clause) : null;
+      if (k && k !== c.cause && (!c.cause || c.cause === "unknown" || isAccident(k) !== isAccident(c.cause))) {
+        if (isAccident(c.cause) && !isAccident(k)) {
+          for (const key of ["accidentDate", "accidentTime", "accidentPlace", "accidentNature", "accidentSameDay"] as const) this.set(key, null);
+        }
+        this.set("causeText", null);
+        this.takeCause(clause!);
+        const spoken = this.causeSpoken();
+        if (spoken) done.push(say(this.lang, "cause_noted", { cause: spoken }));
+      }
+    }
+    if (!done.length) return false;
+    for (const line of done) this.utter(line);
+    return true;
+  }
+
   // ------------------------------------------------------------------ slot filling
 
   /** Returns true when the step's slot was filled, "wait" when it asked a follow-up itself. */
@@ -558,8 +708,20 @@ class Turn {
       }
       case "name":
         return this.takeName(null, true);
-      case "deathDate":
-        return this.takeDate();
+      case "deathDate": {
+        if (this.takeDate()) {
+          // "बीस तारीख", "कल": say the full date, so a wrong month is caught now and not at the bank.
+          if (dateNeedsReadback(t, this.today)) this.sayKey("date_heard", { date: formatSpoken(this.s.claim.deathDate!, this.lang) });
+          return true;
+        }
+        if (saysVagueTime(t) && this.s.retries < MAX_RETRIES) {
+          this.s.retries++;
+          this.sayKey("date_need_exact");
+          this.reask();
+          return "wait";
+        }
+        return false;
+      }
       case "cause": {
         if (this.takeCause()) return true;
         if (saysDontKnow(t)) {
@@ -702,8 +864,8 @@ class Turn {
         const name = (h.claimantName && h.claimantName.trim()) || n?.latin || null;
         if (!name) return false;
         this.set("claimantName", name);
-        // "मेरा नाम सुनीता देवी है, उम्र बयालीस साल"
-        const age = parseAge(t);
+        // "मेरा नाम सुनीता देवी है, उम्र बयालीस साल", "This is Anand speaking, I am 28"
+        const age = parseAge(t) ?? parseSelfAge(t);
         if (age != null && age >= 18) this.set("claimantAge", age);
         return true;
       }
@@ -773,16 +935,25 @@ class Turn {
     const facts: string[] = [];
     if (c.deceasedName) facts.push(this.who());
     if (c.deathDate) facts.push(formatSpoken(c.deathDate, L));
-    if (c.cause) {
-      const detail = L === "en" && c.causeText?.startsWith("Illness (") ? `a ${c.causeText.slice(9, -1)}` : null;
-      const cause = detail ?? CAUSE_SPOKEN[c.cause]?.[L];
-      if (cause) facts.push(L === "hi" ? `${cause} से` : cause);
-    }
+    const cause = this.causeSpoken();
+    if (cause) facts.push(L === "hi" ? `${cause} से` : cause);
     if (c.accidentTime) facts.push(spokenTime(c.accidentTime, L));
     if (spokenPlace) facts.push(spokenPlace);
     if (c.deceasedAge != null) facts.push(say(L, "age_years", { n: c.deceasedAge }));
     if (facts.length < 3) return this.sayKey("ack_soft");
     this.sayKey("recap", { facts: facts.join(", ") });
+  }
+
+  /** The cause as the voice says it: "a heart attack", "dengue", "सड़क दुर्घटना". */
+  private causeSpoken(): string | null {
+    const c = this.s.claim;
+    const L = this.lang;
+    if (!c.cause) return null;
+    const label = c.causeText?.startsWith("Illness (") ? c.causeText.slice(9, -1) : null;
+    // "a heart attack", but "dengue", "cancer", "kidney failure".
+    const detail = !label ? null : L !== "en" ? (ILLNESS_SPOKEN[label]?.[L] ?? null) : /^(heart attack|stroke|fever)$/.test(label) ? `a ${label}` : label;
+    const natural = c.causeText?.startsWith("Natural death") ? CAUSE_SPOKEN.natural[L] : null;
+    return natural ?? detail ?? CAUSE_SPOKEN[c.cause]?.[L] ?? null;
   }
 
   private takeName(after: string | null, required: boolean): boolean {
@@ -805,20 +976,20 @@ class Turn {
     return true;
   }
 
-  private takeCause(): boolean {
-    const cause: CauseKind | null = parseCause(this.text) ?? (this.hints.cause && this.hints.cause !== "unknown" ? this.hints.cause : null);
+  private takeCause(text = this.text): boolean {
+    const cause: CauseKind | null = parseCause(text) ?? (this.hints.cause && this.hints.cause !== "unknown" ? this.hints.cause : null);
     if (!cause) return false;
     this.set("cause", cause);
     if (isAccident(cause)) {
-      const nature = this.hints.accidentNature?.trim() || parseAccidentNature(this.text, cause, this.s.claim.deceasedRole);
+      const nature = this.hints.accidentNature?.trim() || parseAccidentNature(text, cause, this.s.claim.deceasedRole);
       if (nature) {
         this.set("accidentNature", nature);
         this.set("causeText", nature);
       }
     } else if (cause === "illness") {
-      const n = this.text.toLowerCase();
+      const n = text.toLowerCase();
       const found = ILLNESS_DETAIL.find(([, ws]) => ws.some((w) => n.includes(w.toLowerCase())));
-      this.set("causeText", found ? `Illness (${found[0]})` : (this.hints.causeText?.trim() || null));
+      this.set("causeText", naturalDeathText(text) ?? (found ? `Illness (${found[0]})` : (this.hints.causeText?.trim() || null)));
     }
     return true;
   }
