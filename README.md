@@ -7,6 +7,7 @@
   <a href="https://monisha-max.github.io/aasravaani/chat/"><b>Try the chat</b></a> &nbsp;·&nbsp;
   <a href="#run-it">Run it</a> &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a> &nbsp;·&nbsp;
+  <a href="#revenue-model">Revenue model</a> &nbsp;·&nbsp;
   <a href="#limits-we-know-about">Limits</a>
 </p>
 
@@ -66,7 +67,7 @@ AasraVaani does that work with them, by voice, in their language.
 
 ## A claim, start to finish
 
-The steps follow the bar at the top of the app: **What happened → Passbook → Check → Form → Papers**.
+The steps follow the bar at the top of the app: **What happened → Passbook → Check → Form → Papers**. After them comes what to do once the form is handed in.
 
 ### 1. What happened
 
@@ -121,7 +122,25 @@ The one-minute brief is built from the same rules as the verdict, so the card, t
 - **Listen** reads the whole brief aloud.
 - **Show at the counter** puts the words in large type, to hand the phone across.
 
-Every printed page carries Aasra's check note and the state toll-free line at its foot.
+Every printed page carries Aasra's check note and the state toll-free line at its foot. A dense packet (an accident, a legal heir, a late claim) sets its type a little smaller until it clears that footer, never below 80%.
+
+**Papers the bank may still ask for.** In a 2017 study of these claims, a third of claimants were asked for papers the form does not list, mostly proof of address and identity. So the bag includes a photocopy of an address proof, and the brief says: if the bank asks for another paper, ask them to write down which one, so you only need to come back once.
+
+### After the form
+
+The brief and the PDF go past the counter, because handing in the form is not the end.
+
+- **Other money to ask about.** Each is said as a question to ask, never a promise, because each has its own rules and its own office decides:
+  - the money in the person's **own account**, which is a separate claim;
+  - **Atal Pension Yojana**, when the passbook shows its payments;
+  - for an accidental death, the **RuPay card's** own accident cover on a Jan Dhan account: ₹1 lakh, or ₹2 lakh if the account was opened after 28 August 2018;
+  - **EDLI**, the PF office's insurance, at least ₹2.5 lakh, if the person had PF cut from the salary and died while still in that job.
+- **If they say no, or don't answer.** Both ombudsmen first need proof that the family complained in writing, so that comes first, with a dated copy kept. Then:
+  - **the bank:** if there is no reply in 30 days, or the reply does not settle it, the RBI Ombudsman, within 90 days ([cms.rbi.org.in](https://cms.rbi.org.in));
+  - **the insurer:** if it rejects the claim or does not reply in a month, the Insurance Ombudsman, within a year. It charges no fee ([cioins.co.in](https://www.cioins.co.in/)).
+- **A page to keep.** The PDF has a page for after the counter: the date handed in, the acknowledgement number and who received it, then both lists again, each complaint route with its source.
+
+The packet is printed in this order: the cover with the papers to carry, the questions for the branch (only when the premium is in doubt), the after page, and then the official form.
 
 ## Three languages, and a chat
 
@@ -225,6 +244,8 @@ A person who cannot see the screen well, or cannot read it, can still make the c
 - **The words are on screen as well**, large, for people with some sight: what Aasra said, and what it heard.
 - **Screen readers:** while Aasra's voice works, the screen reader is not given the same lines, so the two don't talk over each other. If no voice comes out, the screen reader announces each line instead.
 - **The passbook photo needs eyes.** Aasra says that someone the family trusts can take it, or that they can say *"no passbook"*.
+- **If nothing is heard,** Aasra says *"Here is the question again"*, asks it and listens once more. Google's conversation design guidance is to assume, after a silence, that the question was not heard. After a second silence in a row she says she will wait, and the big button starts again.
+- **If the microphone is blocked or missing,** the big button would fail the same way every time. Aasra says why, out loud, then opens the normal screen with the typing box ready, for someone they trust to type in, or a screen reader.
 
 **What they can say at any time**
 
@@ -289,6 +310,33 @@ The main ones are also buttons next to the big one: **Hear again**, **Read it ba
 - **The demo is static files,** and can be served from any CDN.
 - **With no keys, a claim costs nothing to serve.** With keys, the only paid calls are speech and vision.
 
+## Revenue model
+
+**The family never pays.** No fee, no cut of the claim or the premium, no ads, and no data sold. A family in its first weeks of grief should not meet a fee on the way to money it is already owed.
+
+The people who would pay are the ones who already spend money and staff time getting these claims filed. **No partner has signed yet.** These are the first we would go to:
+
+| Who could pay | What they would pay for | Why it matters to them |
+| --- | --- | --- |
+| **State governments and State Rural Livelihood Missions** | A yearly licence for the state: its languages and its toll-free line, set up for its self-help-group and field workers. | Enrolment already runs through camps "at District and Gram Panchayat level across the country with active involvement of Banks, Business Correspondents and district administration" (Lok Sabha, 24 July 2023). This is the same kind of help, for the claim. |
+| **Banks** | A flat yearly licence for their branches and Bank Mitrs: the pre-filled official form and the papers list, at the counter. | In MicroSave's 2017 study, 36% of claimants were asked for papers over and above the form. A claim that arrives complete saves a return visit for the family and for the branch. |
+| **CSR and philanthropy** | A rollout in the districts they choose, with counts of claims prepared. | Haqdarshak, the nearest working model, says it offers "analytics and ground-up insights for government, CSR, and enterprise clients". |
+| **Employers of informal workers** | Joining by voice, renewal reminders and the claim helper, for their workforce. | The premium is taken once a year. A worker whose balance is short that week loses the cover without knowing, as Selvi does in the chat. |
+
+**What stays free:** the public site, and every claim a family makes on their own.
+
+**What we would not do**
+
+- **No fee per claim or per enrolment.** A fee per claim pays for volume, not for the claim being right. Bank Mitrs are paid per enrolment today: a stipulated ₹1 for PMSBY and ₹30 for PMJJBY, and in 2017, 64% of them were paid irregularly (MicroSave). We have not checked whether insurance rules would allow an app to be paid that way, so we do not plan on it.
+- **No data kept without consent.** Today the server keeps nothing. Any counts for a partner would need the family's consent under the Digital Personal Data Protection Act, 2023, and would never include what anyone said.
+- **No different answer for a payer.** The rules are the published scheme terms, in the open. A bank that pays gets the same verdict as everyone else.
+
+**What it costs to run.** Without keys, nothing per claim: everything runs in the browser, and the demo is static files. With keys, the only paid calls are speech and vision (see [Scales without a database](#ready-for-real-families)).
+
+**What a pilot would measure.** How many claims were prepared, how many were handed in on the first visit, how many came back for a paper the form does not list, and how many reached a complaint. Those numbers decide whether anyone should pay for it.
+
+Once a claim reaches the insurer, almost all are paid: the settlement ratios were 99.94% for PMJJBY and 97.52% for PMSBY as on 28 June 2023 (Lok Sabha). Our reading is that the money is lost before that: in finding the cover, the papers and the counter, which is where AasraVaani works.
+
 ## How it works
 
 ![AasraVaani architecture. The family talks to the screen in Hindi, Tamil or English. In the browser, the conversation (dialogue.ts) uses the local parsers and the rules (rules.ts), which produce the live form, the filled official PDF and the bank brief. Only when the server has keys, the screen sends audio, text and photos to three API routes, which call Wispr Flow and Sarvam.](docs/diagrams/architecture.png)
@@ -330,6 +378,7 @@ The typing box is always on screen, and every line Aasra says is also written as
 | [src/lib/intents.ts](src/lib/intents.ts) | care, distress, self-harm, restart, language switches and other requests |
 | [src/lib/formmap.ts](src/lib/formmap.ts), [fill.ts](src/lib/fill.ts), [pdf.ts](src/lib/pdf.ts), [joinform.ts](src/lib/joinform.ts) | where each answer goes on the official claim and joining forms |
 | [src/lib/brief.ts](src/lib/brief.ts), [packet.ts](src/lib/packet.ts) | the bank brief and the papers to carry |
+| [src/lib/next-steps.ts](src/lib/next-steps.ts) | other money to ask about, and the two complaint routes, each with its source |
 | [src/lib/helpline.ts](src/lib/helpline.ts) | the state-wise Jan Suraksha toll-free list and Tele-MANAS |
 | [src/lib/copy.ts](src/lib/copy.ts), [ui-copy.ts](src/lib/ui-copy.ts), [chat-copy.ts](src/lib/chat-copy.ts) | every line, in Hindi, English and Tamil |
 | [src/lib/net.ts](src/lib/net.ts), [resume.ts](src/lib/resume.ts), [public/sw.js](public/sw.js) | time limits and retries, resume after a reload, offline |
@@ -392,7 +441,7 @@ The live demo is a static export of the same code, built with `PAGES=1 NEXT_PUBL
 
 ## Tests
 
-**499 tests in 16 files** (`npm test`), plus a clean `npm run typecheck`. They cover:
+**513 tests in 17 files** (`npm test`), plus a clean `npm run typecheck`. They cover:
 
 - **The four example families**, end to end: Sunita, Lakshmi, Rekha and Anand.
 - **The three chat stories:** Geeta checks and joins, Selvi's cover lapsed, and Arjun joins with no passbook.
@@ -407,6 +456,7 @@ The live demo is a static export of the same code, built with `PAGES=1 NEXT_PUBL
 - **Parsing:** digits, dates, times, names and places.
 - **Care and distress,** at every step.
 - **The papers:** the bank brief, the papers list, the joining form and the renewal reminder.
+- **After the form:** the other money is only asked about (RuPay only for an accidental death, APY only when the passbook shows it), no line promises a payment, the complaint routes keep their limits and sources, and every printed page fits above its footer.
 - **The state-wise toll-free numbers.**
 - **Reliability:** the time limits and retries, and resume after a reload.
 
@@ -415,12 +465,18 @@ The live demo is a static export of the same code, built with `PAGES=1 NEXT_PUBL
 - **Aasra's check is not the bank's decision.** The bank and the insurer decide every claim.
 - **Real keys:** the speech and vision services (Wispr Flow and Sarvam) have not yet been run here with real keys. The live demo uses the browser's own speech.
 - **Passbook photos:** reading them has not been tested on worn, faded or handwritten passbooks.
-- **Native review:** the Tamil copy, and the Hindi and Tamil of the newest lines (offline, resume, photo without signal, and all of voice only), still need a native speaker.
-- **A few voice-only lines still mention the screen:** the warning when nothing was heard (and the no-microphone and offline ones) says the answer can be typed, which voice only has no box for. The lines after a pause and after the claim has ended name a button by its normal-screen name.
+- **Native review:** the Tamil copy, and the Hindi and Tamil of the newest lines (offline, resume, photo without signal, all of voice only, and the other money and complaint lines), still need a native speaker.
+- **A few voice-only lines still mention the screen:** the lines after a pause and after the claim has ended name a button by its normal-screen name.
 - **Voice only has not been tried by someone who is blind or has low vision.** It has been checked in a browser at phone and desktop sizes, not yet on real phones with TalkBack or VoiceOver, and the tones and vibration have not been checked on a phone.
 - **The field test was two people,** not a pilot.
 - **Death claims only.** PMSBY disability claims are not covered yet.
-- **Not settled from the published terms:** whether PMSBY pays for a poisoning. Aasra asks rather than guesses. The accident cover that comes with a PMJDY RuPay card is not checked.
+- **Not settled from the published terms:** whether PMSBY pays for a poisoning. Aasra asks rather than guesses.
+- **The other money is a list of questions, not a check.**
+  - **RuPay:** the card's own conditions (for example, whether it was used recently enough) are not checked.
+  - **EDLI:** EPFO's page gives two different maximums, so only the ₹2.5 lakh minimum is quoted.
+  - **APY:** the scheme notification gives the spouse the same pension, and the nominee the pension wealth on a death before 60. Any later option, such as the spouse continuing the account, is not checked, so Aasra only says to ask.
+  - **Not included:** the National Family Benefit Scheme and e-Shram's accident cover.
+  - **No complaint is filed for the family.** Aasra says where to go, and the family or someone they trust files it.
 - **Toll-free gaps:** Jammu & Kashmir and Ladakh are not in the official toll-free list. There, Aasra sends the family to their branch.
 - **Rate limit:** it is kept in memory on each server and keyed on `X-Forwarded-For`. With more than one instance, or an untrusted proxy, put the limit at the proxy instead.
 - **Offline storage:** the offline copy keeps the files of every release a phone opens, until `VERSION` in [public/sw.js](public/sw.js) is changed.
@@ -432,3 +488,12 @@ The live demo is a static export of the same code, built with `PAGES=1 NEXT_PUBL
 - **PMJJBY:** [Rules](https://jansuraksha.gov.in/Files/PMJJBY/English/Rules.pdf), [FAQ](https://jansuraksha.gov.in/Files/PMJJBY/English/FAQ.pdf), [claim form](https://jansuraksha.gov.in/Files/PMJJBY/English/ClaimForm.pdf), [joining form](https://jansuraksha.gov.in/Files/PMJJBY/English/ApplicationForm.pdf)
 - **State-wise Jan Suraksha toll-free numbers:** [jansuraksha.gov.in/Files/STATEWISETOLLFREE.pdf](https://jansuraksha.gov.in/Files/STATEWISETOLLFREE.pdf)
 - **Tele-MANAS,** the government's tele-mental-health line: [telemanas.mohfw.gov.in](https://telemanas.mohfw.gov.in)
+- **Complaints to the bank:** [Reserve Bank - Integrated Ombudsman Scheme, 2026](https://rbidocs.rbi.org.in/rdocs/content/pdfs/RBIOOS01072026OB_E.pdf), clause 10(1)(e) to (g); file online at [cms.rbi.org.in](https://cms.rbi.org.in)
+- **Complaints to the insurer:** [Insurance Ombudsman Rules, 2017](https://www.cioins.co.in/notification/Insurance%20Ombudsman%20Rules,%202017%20-updated%20as%20on%2018.5.2021.pdf), rule 14; "does not charge any fees" from [cioins.co.in](https://www.cioins.co.in/)
+- **RuPay card accident cover:** [pmjdy.gov.in/scheme](https://pmjdy.gov.in/scheme)
+- **EDLI:** [epfo.gov.in, Employees' Deposit Linked Insurance](https://www.epfo.gov.in/insurance-scheme-edli/)
+- **Atal Pension Yojana:** [scheme notification](https://jansuraksha.gov.in/Files/APY/English/Rules.pdf), paras 3 and 13
+- **Extra papers asked for, and Bank Mitr commission:** MicroSave, [Policy Brief #20, "Securing the Masses: An Assessment of Jan Suraksha Schemes"](https://www.microsave.net/wp-content/uploads/2018/11/Jan_Suraksha_Policy_Brief20.pdf), February 2017
+- **Settlement ratios and enrolment camps:** [Lok Sabha unstarred question 508](https://sansad.in/getFile/loksabhaquestions/annex/1712/AU508.pdf), 24 July 2023
+- **Haqdarshak:** [haqdarshak.com](https://www.haqdarshak.com/)
+- **When nothing is heard:** Google, [conversation design: errors](https://developers.google.com/assistant/conversation-design/errors)

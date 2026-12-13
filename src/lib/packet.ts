@@ -1,12 +1,14 @@
 /**
  * Everything needed to print one scheme's claim packet: the field values, the document checklist,
- * the cover sheet text and, when the renewal premium was not taken, a page of questions for the bank.
+ * the cover sheet text, a page of questions for the bank when the renewal premium was not taken, and
+ * a page for after the form is handed in (other money to ask about, and where to go if the answer is no).
  * Pure, so it can be tested without a PDF.
  */
 import { formatIndian, type ISODate } from "./dates";
 import { formValues, type FormValues } from "./fill";
+import { ESCALATION, otherMoney, otherMoneyLine } from "./next-steps";
 import { buildChecklist, isCoverOn, rupees, SCHEME_INFO, type Assessment, type SchemeDecision } from "./rules";
-import type { BankQuestions, CoverSheet } from "./pdf";
+import type { AfterPage, BankQuestions, CoverSheet } from "./pdf";
 import type { ClaimData, Passbook, Scheme } from "./types";
 
 export interface Packet {
@@ -47,6 +49,12 @@ export function buildPacket(scheme: Scheme, claim: ClaimData, passbook: Passbook
     `The form asks for submission "preferably within 30 days" of ${scheme === "PMSBY" ? "the accident" : "death"}. We found no cut-off date in the scheme rules.` +
       (assessment.lateNote ? " Ask the bank to note the reason for the delay." : ""),
   );
+  // A third of claimants were asked for papers the form does not list, mostly ID and address proof
+  // (MicroSave, "Securing the Masses", Policy Brief 20, 2017).
+  notes.push(
+    "Some branches ask for papers the form does not list, most often an address proof. Carry photocopies of your ID and address proof (Aadhaar, voter ID or ration card). " +
+      "If they ask for anything else, ask them to write down which paper, so you only need to come back once.",
+  );
   notes.push("The bank forwards the claim to the insurer. Ask for an acknowledgement with the date.");
   notes.push("Sign the form only at the bank, in front of the official.");
 
@@ -77,7 +85,40 @@ export function buildPacket(scheme: Scheme, claim: ClaimData, passbook: Passbook
       preparedOn: formatIndian(today),
       state: claim.state,
       questions,
+      after: afterPage(claim, passbook, values.deceasedName),
     },
+  };
+}
+
+/**
+ * The page the family keeps: the acknowledgement details, other money to ask about, and the two
+ * complaint routes with their time limits. The same rules as the spoken brief (next-steps.ts).
+ */
+export function afterPage(claim: ClaimData, passbook: Passbook | null, deceasedName: string | null | undefined): AfterPage {
+  const name = deceasedName || claim.deceasedName || "the account holder";
+  const { bank, insurer } = ESCALATION;
+  return {
+    otherMoney: otherMoney(claim, passbook).map((m) => otherMoneyLine(m, "en", name)),
+    routes: [
+      {
+        title: "If the bank does not forward the claim, or does not answer",
+        steps: [
+          "Write to the Branch Manager: what you handed in, on which date, and what you are waiting for. Ask the branch to sign and date your copy.",
+          `If there is no reply within ${bank.replyDays} days, or you are not satisfied with the reply, you can complain to the RBI Ombudsman online at ${bank.portal}.`,
+          `Do it within ${bank.fileWithinDays} days after those ${bank.replyDays} days end, or after the bank's last reply, whichever is later.`,
+        ],
+        source: bank.source,
+      },
+      {
+        title: "If the insurer rejects the claim, or does not answer",
+        steps: [
+          "Ask the bank for the insurer's name and address. Write to the insurer, and keep a dated copy.",
+          `If the insurer rejects it, does not reply within one month, or you are not satisfied with its reply, the nominee or a legal heir can complain to the Insurance Ombudsman within one year. Online: ${insurer.portal}.`,
+          "The Insurance Ombudsman charges no fee, and may accept a complaint that is late.",
+        ],
+        source: insurer.source,
+      },
+    ],
   };
 }
 

@@ -10,12 +10,26 @@ import { CAUSE_SPOKEN, DOC_SPOKEN, SCHEME_SPOKEN, bankSpoken, joinList, lakh, ru
 import { formatSpoken, type ISODate } from "./dates";
 import { deceasedSpoken, missedFacts, type DialogueState } from "./dialogue";
 import { HOSPITAL_RECORD_FOOTNOTE, type FootnoteBox } from "./formmap";
+import { ESCALATION, otherMoney, otherMoneyLine } from "./next-steps";
 import { readBackDigits } from "./numbers";
 import { buildChecklist, carryList, isCoverOn, primaryScheme, type Assessment } from "./rules";
 import type { Lang, Scheme } from "./types";
 import { ui } from "./ui-copy";
 
-export type BriefSectionId = "intro" | "where" | "claim" | "premium" | "bag" | "not_needed" | "missing" | "late" | "nominee" | "counter" | "close";
+export type BriefSectionId =
+  | "intro"
+  | "where"
+  | "claim"
+  | "premium"
+  | "bag"
+  | "not_needed"
+  | "missing"
+  | "late"
+  | "nominee"
+  | "counter"
+  | "also_ask"
+  | "if_refused"
+  | "close";
 
 export interface BriefSection {
   id: BriefSectionId;
@@ -71,6 +85,10 @@ export interface Brief {
   nominee: string | null;
   /** What to say at the counter. The first is the claim itself; the last is the polite ask for a dated receipt. */
   counter: string[];
+  /** Other money to ask about once the claim is in: questions, never promises (next-steps.ts). */
+  alsoAsk: string[];
+  /** Where to go if the bank or insurer says no, or does not answer. */
+  ifRefused: string;
   /** For snakebite / fall from a tree: the footnote line to show at the bank. */
   footnote: { scheme: Scheme; ref: string } | null;
   /** "Aasra's check, the bank decides." */
@@ -165,6 +183,7 @@ export function buildBrief(state: DialogueState, a: Assessment, opts: { readToMe
     forms.length === 2 ? t("brief_forms_both") : t("brief_forms_one"),
     ...(state.passbook ? [t("brief_pb_of", { n: name })] : []),
     ...carry.bring.map((it) => DOC_SPOKEN[it.key][L]),
+    t("brief_address_proof"),
   ];
   add("bag", t("brief_bag", { docs: joinList(bag, L) }));
 
@@ -177,7 +196,7 @@ export function buildBrief(state: DialogueState, a: Assessment, opts: { readToMe
   } else if (checklist.route.id === "proof_only") {
     notNeeded.push(t("brief_not_needed_proof_only"));
   }
-  notNeeded.push(t("brief_aadhaar_optional"));
+  notNeeded.push(t("brief_aadhaar_optional"), t("brief_extra_paper"));
   add("not_needed", notNeeded.join(" "));
 
   // A paper still missing is not a reason to wait at home.
@@ -223,6 +242,12 @@ export function buildBrief(state: DialogueState, a: Assessment, opts: { readToMe
   counterSpoken.push(t("counter_ack"));
   add("counter", `${t("brief_counter_intro")} ${counter.join(" ")}`, `${t("brief_counter_intro")} ${counterSpoken.join(" ")}`);
 
+  // Once the claim is in: other money that may be the family's, then what to do if the answer is no.
+  const alsoAsk = otherMoney(c, state.passbook).map((m) => otherMoneyLine(m, L, name));
+  add("also_ask", `${t("more_intro")} ${alsoAsk.join(" ")}`);
+  const ifRefused = t("brief_refused", { bankDays: ESCALATION.bank.replyDays });
+  add("if_refused", ifRefused);
+
   const close = ui(L, "notBankDecision");
   const farewell = t("brief_not_alone");
   add("close", `${close} ${farewell}`);
@@ -244,6 +269,8 @@ export function buildBrief(state: DialogueState, a: Assessment, opts: { readToMe
     late,
     nominee,
     counter,
+    alsoAsk,
+    ifRefused,
     footnote,
     close,
     farewell,

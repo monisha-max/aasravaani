@@ -8,6 +8,7 @@ import type { Brief, BriefSectionId } from "@/lib/brief";
 import { DOC_SPOKEN } from "@/lib/copy";
 import { formatIndian, type ISODate } from "@/lib/dates";
 import type { DialogueState } from "@/lib/dialogue";
+import { ESCALATION } from "@/lib/next-steps";
 import { stateSpoken, TELE_MANAS, TELE_MANAS_LONG, TELE_MANAS_SOURCE, TOLLFREE, TOLLFREE_SOURCE, tollFreeFor } from "@/lib/helpline";
 import { buildChecklist, detectFailedDebits, detectPremiumDebits, rupees, type Assessment, type DocItem, type Verdict } from "@/lib/rules";
 import type { Lang, Passbook, Scheme } from "@/lib/types";
@@ -571,6 +572,28 @@ export function BriefCard({
           <PhoneIcon /> {UI.briefShowCounter[lang]}
         </button>
       </div>
+
+      <dl className="brief-grid brief-after">
+        <div className={`b-row b-also${on("also_ask")}`}>
+          <dt>{UI.briefAlsoAsk[lang]}</dt>
+          <dd>
+            <ul className="b-also-list">
+              {brief.alsoAsk.map((m, i) => (
+                <li key={i}>{m}</li>
+              ))}
+            </ul>
+          </dd>
+        </div>
+        <div className={`b-row b-refused${on("if_refused")}`}>
+          <dt>{UI.briefIfRefused[lang]}</dt>
+          <dd>
+            <p>{brief.ifRefused}</p>
+            <p className="b-portals" lang="en">
+              {ESCALATION.bank.portal} · {ESCALATION.insurer.portal}
+            </p>
+          </dd>
+        </div>
+      </dl>
 
       <p className={`b-close${on("close")}`}>
         <span className="b-close-1">{brief.close}</span>

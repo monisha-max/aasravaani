@@ -218,6 +218,8 @@ export const UI = {
   briefMissing: { hi: "जो अभी नहीं है", en: "Not ready yet", ta: "இன்னும் இல்லாதது" },
   briefLate: { hi: "देर हो गई है?", en: "Running late?", ta: "தாமதமா?" },
   briefNominee: { hi: "नॉमिनी", en: "Nominee", ta: "நாமினி" },
+  briefAlsoAsk: { hi: "यह भी पूछिए", en: "Also ask about", ta: "இதையும் கேளுங்கள்" },
+  briefIfRefused: { hi: "मना करें या जवाब न दें", en: "If they say no, or don't answer", ta: "மறுத்தால், அல்லது பதில் இல்லையென்றால்" },
   briefCounter: { hi: "काउंटर पर कहिए", en: "Say at the counter", ta: "கவுண்டரில் சொல்லுங்கள்" },
   briefShowCounter: { hi: "काउंटर पर दिखाइए", en: "Show at the counter", ta: "கவுண்டரில் காட்டுங்கள்" },
   briefShowFootnote: { hi: "फ़ुटनोट दिखाइए", en: "Show the footnote", ta: "அடிக்குறிப்பைக் காட்டு" },
@@ -270,6 +272,30 @@ export const UI = {
   },
   voConsentGo: { hi: "शुरू करने के लिए नीचे वाला बड़ा बटन दबाइए।", en: "To start, press the big button at the bottom.", ta: "தொடங்க, கீழே உள்ள பெரிய பொத்தானை அழுத்துங்கள்." },
   voTapToTalk: { hi: "बोलने के लिए बड़ा बटन दबाइए।", en: "Press the big button to speak.", ta: "பேச, பெரிய பொத்தானை அழுத்துங்கள்." },
+  // Nothing heard. Google conversation design ("Errors", no input): assume the user did not hear the
+  // question, don't say "I didn't hear you", and stop after a few tries in a row. It suggests a shorter
+  // rephrasing; Aasra says the question as it was, since there is no short form of each one yet.
+  voNotHeardAgain: {
+    hi: "सवाल फिर से सुनिए।",
+    en: "Here is the question again.",
+    ta: "கேள்வியை மீண்டும் கேளுங்கள்.",
+  },
+  voWaiting: {
+    hi: "मैं रुकी हूँ। जब तैयार हों, बड़ा बटन दबाकर बोलिए।",
+    en: "I'll wait. When you're ready, press the big button and speak.",
+    ta: "நான் காத்திருக்கிறேன். தயாரானதும், பெரிய பொத்தானை அழுத்திப் பேசுங்கள்.",
+  },
+  // The microphone cannot be used at all: pressing the big button again would fail the same way.
+  voToTyping: {
+    hi: "मैंने सामान्य स्क्रीन खोल दी है, उसमें लिखने का खाना है। कोई भरोसेमंद व्यक्ति वहाँ आपके जवाब लिख सकता है, या स्क्रीन रीडर उसे पढ़कर सुना सकता है।",
+    en: "I have opened the normal screen, with a box to type in. Someone you trust can type your answers there, or a screen reader can read it to you.",
+    ta: "சாதாரணத் திரையைத் திறந்துள்ளேன், அதில் எழுதும் பெட்டி உள்ளது. நம்பிக்கையான ஒருவர் அங்கே உங்கள் பதில்களை எழுதலாம், அல்லது திரை வாசிப்பான் அதைப் படித்துக் காட்டும்.",
+  },
+  serviceDownVo: {
+    hi: "आवाज़ सेवा ने जवाब नहीं दिया।",
+    en: "The speech service did not answer.",
+    ta: "பேச்சு சேவை பதில் தரவில்லை.",
+  },
   voTalkIdle: { hi: "बोलने के लिए दबाइए", en: "Press to speak", ta: "பேச அழுத்துங்கள்" },
   voHeard: { hi: "आपने कहा", en: "You said", ta: "நீங்கள் சொன்னது" },
   voSayReadBack: { hi: "पढ़कर सुनाइए", en: "Read it back", ta: "படித்துக் காட்டுங்கள்" },

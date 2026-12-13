@@ -957,6 +957,50 @@ export const COPY = {
     en: "We don't have the {docs} yet. Can we submit today and bring it later?",
     ta: "{docs} இன்னும் எங்களிடம் இல்லை. இன்று சமர்ப்பித்து, அதைப் பின்னர் கொடுக்கலாமா?",
   },
+  // A third of claimants were asked for papers the form does not list, mostly ID and address proof
+  // (MicroSave, "Securing the Masses", Policy Brief 20, 2017).
+  brief_address_proof: {
+    hi: "आपके पते के सबूत की फ़ोटोकॉपी, जैसे राशन कार्ड या वोटर ID, अगर माँगें तो",
+    en: "a photocopy of your address proof, like a ration card or voter ID, in case they ask",
+    ta: "உங்கள் முகவரிச் சான்றின் நகல், ரேஷன் அட்டை அல்லது வாக்காளர் அட்டை போல, கேட்டால் கொடுக்க",
+  },
+  brief_extra_paper: {
+    hi: "अगर बैंक कोई ऐसा काग़ज़ माँगे जो फ़ॉर्म में नहीं लिखा, तो उनसे लिखकर देने को कहिए कि कौन-सा, ताकि दोबारा सिर्फ़ एक बार आना पड़े।",
+    en: "If the bank asks for a paper the form does not list, ask them to write down which one, so you only need to come back once.",
+    ta: "படிவத்தில் இல்லாத ஆவணத்தை வங்கி கேட்டால், அது எது என்று எழுதித் தரச் சொல்லுங்கள், அப்போது ஒருமுறை மட்டுமே திரும்ப வர வேண்டியிருக்கும்.",
+  },
+  // ---- Other money to ask about (next-steps.ts): questions, never promises ----
+  more_intro: {
+    hi: "इनके बारे में भी पूछिए। हर एक के अपने नियम हैं, फ़ैसला वही दफ़्तर करता है।",
+    en: "Ask about these too. Each has its own rules, and that office decides.",
+    ta: "இவை பற்றியும் கேளுங்கள். ஒவ்வொன்றுக்கும் தனி விதிகள் உண்டு, அந்த அலுவலகமே முடிவு செய்யும்.",
+  },
+  more_own_account: {
+    hi: "{n} के अपने खाते में जो पैसा है, उसका दावा अलग होता है। बैंक से पूछिए कि उसके लिए क्या करना है।",
+    en: "The money in {n}'s own account is a separate claim. Ask the bank how to claim it.",
+    ta: "{n} அவர்களின் சொந்தக் கணக்கில் உள்ள பணத்துக்குத் தனியாகக் கோர வேண்டும். அதற்கு என்ன செய்ய வேண்டும் என்று வங்கியிடம் கேளுங்கள்.",
+  },
+  more_apy: {
+    hi: "पासबुक में अटल पेंशन योजना की किस्तें दिखती हैं। बैंक को देहांत की ख़बर दीजिए, और पूछिए कि यह योजना पति या पत्नी को, या नॉमिनी को क्या देती है।",
+    en: "The passbook shows Atal Pension Yojana payments. Tell the bank about the death, and ask what the scheme pays the husband or wife, or the nominee.",
+    ta: "பாஸ்புக்கில் அடல் ஓய்வூதியத் திட்டத் தவணைகள் தெரிகின்றன. இறப்பை வங்கிக்குத் தெரிவியுங்கள், இந்தத் திட்டம் கணவருக்கோ மனைவிக்கோ, அல்லது நாமினிக்கோ என்ன தரும் என்று கேளுங்கள்.",
+  },
+  more_rupay: {
+    hi: "अगर {n} का खाता जन धन खाता था और उसके साथ RuPay कार्ड था, तो कार्ड के अपने दुर्घटना बीमा के बारे में पूछिए: {before}, या {after} अगर खाता {date} के बाद खुला था।",
+    en: "If {n}'s account was a Jan Dhan account with a RuPay card, ask about the card's own accident insurance: {before}, or {after} if the account was opened after {date}.",
+    ta: "{n} அவர்களின் கணக்கு RuPay அட்டையுடன் கூடிய ஜன் தன் கணக்கு என்றால், அந்த அட்டையின் விபத்துக் காப்பீடு பற்றிக் கேளுங்கள்: {before}, அல்லது கணக்கு {date}க்குப் பிறகு திறக்கப்பட்டிருந்தால் {after}.",
+  },
+  more_edli: {
+    hi: "अगर {n} की तनख़्वाह से PF कटता था और देहांत उसी नौकरी में रहते हुए हुआ, तो PF दफ़्तर (EPFO) भी बीमा देता है, कम से कम {min}, उसी को जिसे PF का पैसा मिलता है। जहाँ काम करते थे वहाँ, या EPFO दफ़्तर में पूछिए।",
+    en: "If {n} had PF cut from the salary and died while still in that job, the PF office (EPFO) also pays insurance, at least {min}, to whoever gets the PF money. Ask the employer or the EPFO office.",
+    ta: "{n} அவர்களின் சம்பளத்தில் PF பிடிக்கப்பட்டு, அந்த வேலையில் இருக்கும்போதே இறந்திருந்தால், PF அலுவலகமும் (EPFO) காப்பீடு தரும், குறைந்தது {min}, PF பணம் பெறுபவருக்கு. வேலை செய்த இடத்திலோ EPFO அலுவலகத்திலோ கேளுங்கள்.",
+  },
+  // ---- If the claim is refused, or nobody answers (next-steps.ts ESCALATION) ----
+  brief_refused: {
+    hi: "अगर बैंक दावा आगे न भेजे, या बीमा कंपनी मना कर दे या जवाब न दे: पहले उन्हें लिखकर शिकायत दीजिए, और तारीख़ वाली एक कॉपी अपने पास रखिए। बैंक {bankDays} दिन में जवाब न दे, तो आप RBI लोकपाल से शिकायत कर सकते हैं। बीमा कंपनी मना करे, या एक महीने में जवाब न दे, तो एक साल के अंदर बीमा लोकपाल से शिकायत कर सकते हैं। दोनों ऑनलाइन हो सकती हैं। ये कदम काग़ज़ों में भी छपे हैं।",
+    en: "If the bank does not send the claim on, or the insurer says no or does not answer: first complain to them in writing, and keep a copy with the date. If the bank does not reply in {bankDays} days, you can complain to the RBI Ombudsman. If the insurer says no, or does not reply in a month, you can complain to the Insurance Ombudsman, within a year. Both can be done online. These steps are printed in the packet too.",
+    ta: "வங்கி கோரிக்கையை அனுப்பவில்லை என்றால், அல்லது காப்பீட்டு நிறுவனம் மறுத்தால் அல்லது பதில் தரவில்லை என்றால்: முதலில் அவர்களிடம் எழுத்துமூலம் புகார் கொடுங்கள், தேதியுடன் ஒரு நகலை வைத்துக்கொள்ளுங்கள். வங்கி {bankDays} நாட்களில் பதில் தரவில்லை என்றால், RBI குறைதீர்ப்பாளரிடம் புகார் செய்யலாம். காப்பீட்டு நிறுவனம் மறுத்தால், அல்லது ஒரு மாதத்தில் பதில் தரவில்லை என்றால், ஒரு வருடத்திற்குள் காப்பீட்டு குறைதீர்ப்பாளரிடம் புகார் செய்யலாம். இரண்டையும் ஆன்லைனில் செய்யலாம். இந்தப் படிகள் தொகுப்பிலும் அச்சிடப்பட்டுள்ளன.",
+  },
   // ---- Voice commands: everything on the screen can be asked for out loud ----
   rb_intro: { hi: "अब तक फ़ॉर्म में यह लिखा है।", en: "Here is what is on the form so far.", ta: "இதுவரை படிவத்தில் இருப்பது இது." },
   rb_intro_done: { hi: "फ़ॉर्म में यह लिखा है।", en: "Here is what the form says.", ta: "படிவத்தில் இருப்பது இது." },

@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import { describe, expect, it } from "vitest";
 import { personaById } from "./demo";
 import { currentAssessment, start, turn, withPassbook } from "./dialogue";
 import { buildPacket, type Packet } from "./packet";
-import { fillOfficialForm } from "./pdf";
+import { fillOfficialForm, fitted, pageGuide } from "./pdf";
 import type { Scheme } from "./types";
 
 const today = "2026-11-28";
@@ -67,14 +67,74 @@ describe("claim packet", () => {
     expect(PMSBY.cover.notes.join(" ")).toContain(`${THIRTY_DAYS} Ask the bank to note the reason for the delay.`);
   });
 
-  it("prints the questions as page 2 of the official form, untouched otherwise", async () => {
+  it("prints the questions as page 2 and the after page next, the official form untouched otherwise", async () => {
     const template = new Uint8Array(readFileSync(join(process.cwd(), "public/forms/pmsby-claim-form.pdf")));
     const original = (await PDFDocument.load(template)).getPageCount();
     const rekha = packets("rekha").PMSBY;
     const withQ = await PDFDocument.load(await fillOfficialForm(template, "PMSBY", rekha.values, rekha.cover));
-    expect(withQ.getPageCount()).toBe(original + 2);
+    expect(withQ.getPageCount()).toBe(original + 3);
     const sunita = packets("sunita").PMSBY;
     const without = await PDFDocument.load(await fillOfficialForm(template, "PMSBY", sunita.values, sunita.cover));
-    expect(without.getPageCount()).toBe(original + 1);
+    expect(without.getPageCount()).toBe(original + 2);
+  });
+
+  it("the cover says what each following page is, numbered as they are printed", () => {
+    expect(pageGuide(packets("rekha").PMSBY.cover)).toBe(
+      "Page 2: questions for the branch about the premium. Page 3: what to do after you hand in the form. Then the official claim-cum-discharge form from jansuraksha.gov.in, pre-filled in blue.",
+    );
+    expect(pageGuide(packets("sunita").PMSBY.cover)).toMatch(/^Page 2: what to do after you hand in the form\. Then the official/);
+    expect(pageGuide({})).toMatch(/^The next pages are the official/);
+  });
+
+  it("the after page: other money as questions, and both complaint routes with their limits and sources", () => {
+    const after = packets("sunita").PMSBY.cover.after!;
+    expect(after.otherMoney[0]).toMatch(/^The money in .+'s own account is a separate claim\./);
+    expect(after.otherMoney.join(" ")).toMatch(/RuPay card.*1 lakh rupees, or 2 lakh rupees if the account was opened after 28 August 2018/);
+    const [bank, insurer] = after.routes;
+    expect(bank.steps.join(" ")).toMatch(/no reply within 30 days.*RBI Ombudsman online at cms\.rbi\.org\.in/);
+    expect(bank.steps.join(" ")).toMatch(/within 90 days after those 30 days end, or after the bank's last reply, whichever is later/);
+    expect(bank.source).toBe("Reserve Bank - Integrated Ombudsman Scheme, 2026, clause 10(1)(e)-(g)");
+    expect(insurer.steps.join(" ")).toMatch(/does not reply within one month.*nominee or a legal heir can complain to the Insurance Ombudsman within one year\. Online: cioins\.co\.in/);
+    expect(insurer.steps.join(" ")).toMatch(/charges no fee, and may accept a complaint that is late/);
+    expect(insurer.source).toBe("Insurance Ombudsman Rules, 2017, rule 14");
+    // Neither the RBI scheme's text nor ours says its route is free: only the insurance one is said to be.
+    expect(bank.steps.join(" ")).not.toMatch(/free|no fee/i);
+    // Anand's mother died of an illness: no accident cover from the card.
+    expect(packets("anand").PMJJBY.cover.after!.otherMoney.join(" ")).not.toMatch(/RuPay/);
+  });
+
+  it("every cover carries the extra-papers note (MicroSave 2017)", () => {
+    for (const id of ["sunita", "rekha", "anand"]) {
+      expect(packets(id).PMSBY.cover.notes.join(" ")).toMatch(/papers the form does not list, most often an address proof.*ask them to write down which paper/);
+    }
+  });
+});
+
+describe("printed pages fit above the footer", () => {
+  async function blank() {
+    const doc = await PDFDocument.create();
+    return { page: doc.addPage([595, 842]), font: await doc.embedFont(StandardFonts.Helvetica) };
+  }
+  const lines = (n: number) => (w: { line: (text: string, opts?: { size?: number }) => void }) => {
+    for (let i = 0; i < n; i++) w.line(`Line ${i}`, { size: 10 });
+  };
+  const FOOTER_TOP = 60;
+
+  it("keeps the type at full size when the body fits", async () => {
+    const { page, font } = await blank();
+    expect(fitted(page, font, FOOTER_TOP, lines(20)).scale).toBe(1);
+  });
+
+  it("steps the type down until a long body ends above the footer", async () => {
+    const { page, font } = await blank();
+    const r = fitted(page, font, FOOTER_TOP, lines(55));
+    expect(r.scale).toBeLessThan(1);
+    expect(r.scale).toBeGreaterThan(0.8);
+    expect(r.y).toBeGreaterThanOrEqual(FOOTER_TOP + 4);
+  });
+
+  it("never prints below 80%, even when the body cannot fit", async () => {
+    const { page, font } = await blank();
+    expect(fitted(page, font, FOOTER_TOP, lines(90)).scale).toBe(0.8);
   });
 });

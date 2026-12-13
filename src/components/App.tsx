@@ -112,6 +112,18 @@ function readMs(parts: string[]) {
   return Math.max(1400, Math.min(9000, chars * 48));
 }
 
+/** A turn that waits for a spoken reply (not a photo, not a finished form). */
+function wantsSpokenAnswer(r: TurnResult): boolean {
+  return r.expect === "speech" || r.expect === "yesno" || r.expect === "digits";
+}
+
+/** What went wrong when listening, as the notice to show. */
+function listenFailure(e: unknown, isOffline: boolean): "micDenied" | "noMic" | "notHeard" | "offline" | "tooLong" | "slowDown" | "serviceDown" {
+  if (e instanceof MicError) return e.kind === "denied" ? "micDenied" : e.kind === "unsupported" ? "noMic" : e.kind === "offline" ? "offline" : "notHeard";
+  if (e instanceof HttpError) return e.status === 413 ? "tooLong" : e.status === 429 ? "slowDown" : "serviceDown";
+  return e instanceof NetError && isOffline ? "offline" : "serviceDown";
+}
+
 export default function App() {
   const [lang, setLangState] = useState<Lang>("hi");
   const [config, setConfig] = useState<Config>(NO_CONFIG);
@@ -163,6 +175,8 @@ export default function App() {
     voiceOnly: false,
     /** Voice only: where the passbook photo button is has been said, once per conversation. */
     passbookHinted: false,
+    /** Voice only: times in a row the microphone heard nothing. Any answer starts it again. */
+    silences: 0,
     speakAbort: null as AbortController | null,
     stopListen: null as null | (() => void),
     cancelListen: null as null | (() => void),
@@ -340,8 +354,9 @@ export default function App() {
     if (!consentOpen && d.open) d.close();
   }, [consentOpen]);
 
-  // Voice only: a warning ("I didn't hear anything", "the microphone is blocked") is read out, since it
-  // cannot be seen. The big button is how to try again, unless there is no microphone to try with.
+  // Voice only: a warning (the speech service did not answer, the answer was too long) is read out, since
+  // it cannot be seen. The big button is how to try again, unless there is no microphone to try with.
+  // Silence and a missing microphone have their own paths (notHeardVoiceOnly, cannotListen).
   useEffect(() => {
     if (!voiceOnly || mode?.kind !== "live" || notice?.tone !== "warn") return;
     dropTurnTail();
@@ -580,8 +595,7 @@ export default function App() {
       if (my !== C.epoch || seq !== C.afterSeq || C.listening) return;
     }
     setPhase("ready");
-    const wantsAnswer = r.expect === "speech" || r.expect === "yesno" || r.expect === "digits";
-    if (!C.handsFree || !wantsAnswer || engineOf() === "typed") return;
+    if (!C.handsFree || !wantsSpokenAnswer(r) || engineOf() === "typed") return;
     // A breath between her voice and the mic, so the tail of the speaker is not recorded as an answer.
     await sleep(350);
     if (my === C.epoch && seq === C.afterSeq && !C.listening && C.res === r) void listen();
@@ -613,12 +627,60 @@ export default function App() {
     return [];
   };
 
+  /**
+   * Voice only, and nothing was heard. Someone who cannot see the screen may not have heard the
+   * question either, so it is said again and the microphone opens once more. A second silence in a row
+   * is not pressed further: Aasra says she will wait for the big button. A turn that asked nothing
+   * (the form is ready) has no question to repeat, so she only says she will wait.
+   */
+  const notHeardVoiceOnly = async () => {
+    const C = R.current;
+    const r = C.res;
+    if (!r) return;
+    const L = r.state.lang;
+    const my = C.epoch;
+    dropTurnTail();
+    const seq = C.afterSeq;
+    const question = wantsSpokenAnswer(r) ? r.say[r.say.length - 1]?.speech : undefined;
+    const again = !!question && ++C.silences < 2;
+    if (!again) C.silences = 0;
+    const lines = again ? [ui(L, "voNotHeardAgain"), question] : [ui(L, "voWaiting")];
+    setNotice({ text: lines[0], tone: "info" }); // shown for anyone who can see a little; spoken below
+    setPhase("speaking");
+    await sayAside(lines, L);
+    if (my !== C.epoch || seq !== C.afterSeq || C.listening || C.res !== r) return;
+    setPhase("ready");
+    if (!again || !C.handsFree) return;
+    await sleep(350);
+    if (my === C.epoch && seq === C.afterSeq && !C.listening && C.res === r) void listen();
+  };
+
+  /**
+   * Voice only, and the microphone cannot be used at all (blocked, not supported here, or no internet to
+   * hear with): the big button would fail the same way again. Say why, then open the normal screen with
+   * the typing box, which someone helping, or a screen reader, can use.
+   */
+  const cannotListen = async (key: "micDenied" | "noMic" | "offline") => {
+    const C = R.current;
+    const L = C.lang;
+    const my = C.epoch;
+    dropTurnTail();
+    setVoiceOnly(false);
+    setNotice({ text: ui(L, key), tone: "warn" });
+    setPhase("speaking");
+    await sayAside([ui(L, key), ui(L, "voToTyping")], L);
+    if (my !== C.epoch) return;
+    setPhase((p) => (p === "speaking" ? "ready" : p));
+    requestAnimationFrame(() => typedRef.current?.focus());
+  };
+
   /** `how` is required so a button tap can never be counted as a spoken answer in the tally. */
   const answer = (text: string, hints: Partial<ClaimData> | null, how: "spoken" | "typed" | "tapped") => {
     const C = R.current;
     const r = C.res;
     if (!r || !text.trim()) return;
     if (C.tally.startedAt) C.tally[how]++;
+    C.silences = 0;
     cancelSpeech();
     // A tap or typed answer while the mic is open: stop it, or what it hears next answers the next question.
     if (how !== "spoken") C.cancelListen?.();
@@ -638,14 +700,13 @@ export default function App() {
     if (!r || C.listening) return;
     cancelSpeech();
     const engine = engineOf();
-    if (engine === "typed") {
-      setNotice({ text: ui(C.lang, "noMic"), tone: "warn" });
-      typedRef.current?.focus();
-      return;
-    }
-    if (engine === "server" && offline()) {
-      setNotice({ text: ui(C.lang, "offline"), tone: "warn" });
-      typedRef.current?.focus();
+    if (engine === "typed" || (engine === "server" && offline())) {
+      const key = engine === "typed" ? "noMic" : "offline";
+      if (C.voiceOnly) void cannotListen(key);
+      else {
+        setNotice({ text: ui(C.lang, key), tone: "warn" });
+        typedRef.current?.focus();
+      }
       return;
     }
     C.listening = true;
@@ -704,8 +765,9 @@ export default function App() {
       if (my !== C.epoch) return;
       C.listening = false;
       if (!text.trim()) {
-        setNotice({ text: ui(C.lang, "notHeard"), tone: "warn" });
         setPhase("ready");
+        if (C.voiceOnly) void notHeardVoiceOnly();
+        else setNotice({ text: ui(C.lang, "notHeard"), tone: "warn" });
         return;
       }
       answer(text, hints, "spoken");
@@ -717,18 +779,16 @@ export default function App() {
         return;
       }
       const L = C.lang;
-      if (e instanceof MicError) {
-        if (e.kind === "denied") setNotice({ text: ui(L, "micDenied"), tone: "warn" });
-        else if (e.kind === "unsupported") setNotice({ text: ui(L, "noMic"), tone: "warn" });
-        else if (e.kind === "silent") setNotice({ text: ui(L, "notHeard"), tone: "warn" });
-        else if (e.kind === "offline") setNotice({ text: ui(L, "offline"), tone: "warn" });
-      } else if (e instanceof HttpError) {
-        setNotice({ text: ui(L, e.status === 413 ? "tooLong" : e.status === 429 ? "slowDown" : "serviceDown"), tone: "warn" });
-      } else {
-        setNotice({ text: ui(L, e instanceof NetError && offline() ? "offline" : "serviceDown"), tone: "warn" });
-      }
-      if (e instanceof NetError || (e instanceof MicError && e.kind === "offline")) typedRef.current?.focus();
+      const key = listenFailure(e, offline());
       setPhase("ready");
+      if (C.voiceOnly) {
+        if (key === "notHeard") void notHeardVoiceOnly();
+        else if (key === "micDenied" || key === "noMic" || key === "offline") void cannotListen(key);
+        else setNotice({ text: ui(L, key === "serviceDown" ? "serviceDownVo" : key), tone: "warn" });
+        return;
+      }
+      setNotice({ text: ui(L, key), tone: "warn" });
+      if (e instanceof NetError || key === "offline") typedRef.current?.focus();
     } finally {
       if (my === C.epoch) {
         C.listening = false;
@@ -805,6 +865,7 @@ export default function App() {
     C.listening = false;
     C.toldNoVoice = false;
     C.passbookHinted = false;
+    C.silences = 0;
     setSilent(false);
     C.tally = { spoken: 0, typed: 0, tapped: 0, startedAt: 0 };
     C.res = null;

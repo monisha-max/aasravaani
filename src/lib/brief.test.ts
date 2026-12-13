@@ -20,6 +20,27 @@ function brief(id: string): Brief | null {
 const all = (b: Brief) => b.sections.map((s) => s.text).join(" ");
 
 describe("the one-minute bank brief", () => {
+  it("after the counter: other money to ask about, then where to go if the answer is no, then the close", () => {
+    const b = brief("anand")!;
+    const ids = b.sections.map((x) => x.id);
+    expect(ids.slice(-4)).toEqual(["counter", "also_ask", "if_refused", "close"]);
+    // Illness: the RuPay card's accident cover is not named; the account balance and EDLI are.
+    expect(b.alsoAsk).toHaveLength(2);
+    expect(b.alsoAsk[0]).toMatch(/own account is a separate claim/);
+    expect(b.alsoAsk[1]).toMatch(/PF office \(EPFO\).*at least 2\.5 lakh rupees/);
+    expect(b.alsoAsk.join(" ")).not.toMatch(/RuPay/);
+    expect(b.ifRefused).toMatch(/does not reply in 30 days, you can complain to the RBI Ombudsman/);
+    expect(b.ifRefused).toMatch(/Insurance Ombudsman, within a year/);
+    // Sunita's husband died in a road accident: the card's accident cover is worth asking about.
+    expect(brief("sunita")!.alsoAsk.join(" ")).toMatch(/RuPay/);
+  });
+
+  it("carries an address proof photocopy, and asks for any extra paper to be written down (MicroSave 2017)", () => {
+    const b = brief("anand")!;
+    expect(b.bag[b.bag.length - 1]).toBe("a photocopy of your address proof, like a ration card or voter ID, in case they ask");
+    expect(b.notNeeded.join(" ")).toMatch(/Aadhaar number on the form is optional.*ask them to write down which one/);
+  });
+
   it("Sunita: branch, both schemes, the May debit, the bag, and the missing post-mortem", () => {
     const b = brief("sunita")!;
     expect(b.schemes).toEqual(["PMSBY", "PMJJBY"]);
