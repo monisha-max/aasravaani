@@ -219,7 +219,9 @@ A person who cannot see the screen well, or cannot read it, can still make the c
 
 - **The consent is read aloud** before the microphone opens, since it cannot be read off the screen.
 - **Aasra listens after every line**, with no second tap. A short rising tone says it is listening, and a falling one says it has stopped. Phones that can vibrate give a short buzz too.
-- **Tap the big button while Aasra is speaking** to answer straight away.
+- **Tap the big button while Aasra is speaking** to answer straight away. Tapping an answer button while the microphone is open closes it, so it does not take the next thing it hears as the next answer.
+- **Her lines leave out the screen.** Where the normal screen would say *"below"*, *"tap the form"* or *"you can also type"*, voice only says the line without that part. Before every verdict she says *"This is Aasra's check, not the bank's decision"*, because the card that says so is not shown.
+- **Aasra's voice comes back on** when voice only is turned on, even if it was switched off on the normal screen.
 - **The words are on screen as well**, large, for people with some sight: what Aasra said, and what it heard.
 - **Screen readers:** while Aasra's voice works, the screen reader is not given the same lines, so the two don't talk over each other. If no voice comes out, the screen reader announces each line instead.
 - **The passbook photo needs eyes.** Aasra says that someone the family trusts can take it, or that they can say *"no passbook"*.
@@ -390,7 +392,7 @@ The live demo is a static export of the same code, built with `PAGES=1 NEXT_PUBL
 
 ## Tests
 
-**485 tests in 16 files** (`npm test`), plus a clean `npm run typecheck`. They cover:
+**499 tests in 16 files** (`npm test`), plus a clean `npm run typecheck`. They cover:
 
 - **The four example families**, end to end: Sunita, Lakshmi, Rekha and Anand.
 - **The three chat stories:** Geeta checks and joins, Selvi's cover lapsed, and Arjun joins with no passbook.
@@ -401,7 +403,7 @@ The live demo is a static export of the same code, built with `PAGES=1 NEXT_PUBL
   - late filing.
 - **Openings in people's own words,** in all three languages and in Hinglish.
 - **Corrections, skips, retries, greetings and off-script questions.**
-- **Voice commands:** help, read it back, how many are left, pace, the bank brief and save, in all three languages. Lines that only sound like a command, such as *"how many more days"*, are not taken as one. Every command that Aasra tells people to say is checked to work.
+- **Voice commands:** help, read it back, how many are left, pace, the bank brief and save, in all three languages. Lines that only sound like a command, such as *"how many more days"*, are not taken as one. Every command that Aasra tells people to say is checked to work. In voice only, the verdict, the form-ready lines and the retry and passbook lines are checked not to point at the screen, and every verdict is checked to include *"not the bank's decision"*.
 - **Parsing:** digits, dates, times, names and places.
 - **Care and distress,** at every step.
 - **The papers:** the bank brief, the papers list, the joining form and the renewal reminder.
@@ -414,6 +416,7 @@ The live demo is a static export of the same code, built with `PAGES=1 NEXT_PUBL
 - **Real keys:** the speech and vision services (Wispr Flow and Sarvam) have not yet been run here with real keys. The live demo uses the browser's own speech.
 - **Passbook photos:** reading them has not been tested on worn, faded or handwritten passbooks.
 - **Native review:** the Tamil copy, and the Hindi and Tamil of the newest lines (offline, resume, photo without signal, and all of voice only), still need a native speaker.
+- **A few voice-only lines still mention the screen:** the warning when nothing was heard (and the no-microphone and offline ones) says the answer can be typed, which voice only has no box for. The lines after a pause and after the claim has ended name a button by its normal-screen name.
 - **Voice only has not been tried by someone who is blind or has low vision.** It has been checked in a browser at phone and desktop sizes, not yet on real phones with TalkBack or VoiceOver, and the tones and vibration have not been checked on a phone.
 - **The field test was two people,** not a pilot.
 - **Death claims only.** PMSBY disability claims are not covered yet.

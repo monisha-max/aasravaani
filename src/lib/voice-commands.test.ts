@@ -4,14 +4,14 @@
  * (a question about the money, a name, a story) must not be taken as one.
  */
 import { describe, expect, it } from "vitest";
-import { personaById } from "./demo";
-import { currentAssessment, start, turn, withPassbook, type TurnResult } from "./dialogue";
+import { PERSONAS, personaById } from "./demo";
+import { currentAssessment, start, turn, withPassbook, type TurnOptions, type TurnResult } from "./dialogue";
 import { buildBrief } from "./brief";
 import { parseCommand } from "./intents";
 import { asksRepeat } from "./nlu";
-import { say } from "./copy";
+import { COPY, say, type CopyKey } from "./copy";
 import { ui } from "./ui-copy";
-import type { Lang } from "./types";
+import { LANGS, type Lang } from "./types";
 
 const today = "2026-11-28";
 
@@ -280,5 +280,109 @@ describe("the bank brief for someone who cannot see", () => {
     expect(read.counter.indexOf(ask)).toBe(read.counter.indexOf(say("hi", "counter_ack")) - 1);
     // And it is in what the voice reads out, not only on the screen.
     expect(read.sections.find((s) => s.id === "counter")!.speech).toContain(ask);
+  });
+});
+
+describe("voice only: nothing is pointed at, and the verdict says whose check it is", () => {
+  const vo = { today, voice: true, voiceOnly: true };
+  /** Every turn of a persona's claim, each answer given with these options. */
+  const turns = (id: string, opts: TurnOptions) => {
+    const p = personaById(id)!;
+    const out = [start(p.lang)];
+    for (const line of p.lines) {
+      const r = out.at(-1)!;
+      out.push(line === "<passbook>" ? withPassbook(r.state, p.passbook!, opts) : turn(r.state, line, opts));
+    }
+    return out;
+  };
+  const texts = (r: TurnResult) => r.say.map((u) => u.text);
+  const the = (rs: TurnResult[], type: string) => rs.find((r) => r.events.some((e) => e.type === type))!;
+  /** Words that send someone to look at the screen. */
+  const POINTS: Record<Lang, string[]> = {
+    hi: ["नीचे", "सूची", "टाइप", "छू", "लिख भी"],
+    en: ["below", "the list", "type", "tap"],
+    ta: ["கீழே", "பட்டியல", "தட்டச்சு", "தொட்டு"],
+  };
+  const points = (t: string, L: Lang) => POINTS[L].some((w) => t.toLowerCase().includes(w));
+  const sentences = (t: string) => t.split(/(?<=[.।])\s+/);
+
+  it.each(PERSONAS.map((p) => p.id))("%s: the verdict is first said to be Aasra's check, not the bank's", (id) => {
+    const line = say(personaById(id)!.lang, "not_bank_decision");
+    const screen = texts(the(turns(id, voice), "verdict"));
+    const heard = texts(the(turns(id, vo), "verdict"));
+    expect(screen).not.toContain(line);
+    expect(heard.filter((t) => t === line)).toHaveLength(1);
+    // Nothing else in the turn changes, and it comes before the verdict rather than after the question.
+    expect(heard.filter((t) => t !== line)).toEqual(screen);
+    expect(heard.indexOf(line)).toBeLessThan(heard.length - 1);
+  });
+
+  it("the verdict card shows the same words she says", () => {
+    for (const L of LANGS) expect(ui(L, "notBankDecision")).toBe(say(L, "not_bank_decision"));
+  });
+
+  it.each(PERSONAS.map((p) => p.id))("%s: the form-ready turn says the papers and points at nothing", (id) => {
+    const L = personaById(id)!.lang;
+    const screen = texts(the(turns(id, voice), "done"));
+    const heard = texts(the(turns(id, vo), "done"));
+    expect(screen.some((t) => points(t, L))).toBe(true);
+    expect(heard.some((t) => points(t, L))).toBe(false);
+    // The brief "below" is not announced (the screen asks for it by voice next) ...
+    expect(heard).not.toContain(say(L, "done_close"));
+    // ... and the form-ready line loses only its "download it below" sentence: the papers are all still said.
+    const [a, b] = [sentences(screen[0]), sentences(heard[0])];
+    expect(b.every((x) => a.includes(x))).toBe(true);
+    expect(a.filter((x) => !b.includes(x))).toHaveLength(1);
+  });
+
+  it("after the form is ready, says what can be said instead of what to tap", () => {
+    const done = turns("sunita", vo).at(-1)!.state;
+    expect(texts(turn(done, "धन्यवाद", voice))).toContain(say("hi", "done_again"));
+    const heard = texts(turn(done, "धन्यवाद", vo));
+    expect(heard).toContain(say("hi", "thanks_back"));
+    expect(heard).not.toContain(say("hi", "done_again"));
+    expect(heard.slice(-2)).toEqual([say("hi", "progress_done"), say("hi", "help_done")]);
+  });
+
+  it("a second miss gives an example, without offering to type it", () => {
+    const r0 = opening();
+    const twice = (o: TurnOptions) => turn(turn(r0.state, "केला", o).state, "केला", o);
+    const screen = texts(twice(voice));
+    const heard = texts(twice(vo));
+    expect(screen.at(-1)).toContain(say("hi", "retry_example", { example: "" }).split(":")[0]);
+    expect(heard.slice(0, -1)).toEqual(screen.slice(0, -1));
+    expect(screen.at(-1)!.startsWith(heard.at(-1)!)).toBe(true);
+    expect(points(heard.at(-1)!, "hi")).toBe(false);
+  });
+
+  it("when it is not working for them, does not suggest typing", () => {
+    const r0 = opening();
+    expect(texts(turn(r0.state, "यह काम नहीं कर रहा", voice))).toContain(say("hi", "frustrated"));
+    const heard = turn(r0.state, "यह काम नहीं कर रहा", vo);
+    expect(texts(heard)).toContain(say("hi", "frustrated_vo"));
+    expect(heard.say.at(-1)!.text).toBe(question(r0, "फिर से बोलिए"));
+  });
+
+  it("asked for the passbook, names the button the voice-only way", () => {
+    const r0 = turns("sunita", vo)[1];
+    expect(r0.expect).toBe("passbook");
+    const heard = turn(r0.state, "हाँ", vo);
+    expect(texts(heard)).toContain(say("hi", "passbook_go_vo"));
+    expect(heard.events).toContainEqual({ type: "request_passbook" });
+    expect(texts(turn(r0.state, "हाँ", voice))).toContain(say("hi", "passbook_go"));
+  });
+
+  it("every voice-only line is its screen line with the pointing taken out", () => {
+    const keys = (Object.keys(COPY) as CopyKey[]).filter((k) => k.endsWith("_vo"));
+    expect(keys.length).toBeGreaterThan(0);
+    const blanks = (t: string) => (t.match(/\{\w+\}/g) ?? []).sort();
+    for (const key of keys) {
+      const base = key.slice(0, -3) as CopyKey;
+      for (const L of LANGS) {
+        expect(blanks(COPY[key][L]), `${key}.${L}`).toEqual(blanks(COPY[base][L]));
+        expect(points(COPY[base][L], L), `${base}.${L} points`).toBe(true);
+        expect(points(COPY[key][L], L), `${key}.${L} still points`).toBe(false);
+      }
+    }
   });
 });

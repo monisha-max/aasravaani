@@ -2,6 +2,7 @@
  * Screen text (buttons, labels, notices) in Hindi, English and Tamil. What Aasra *says* lives in copy.ts;
  * this file is only what the family reads and taps. Tamil should be reviewed by a native speaker.
  */
+import { COPY } from "./copy";
 import type { Lang, Scheme } from "./types";
 import type { DocRoute, Headline, Verdict } from "./rules";
 
@@ -89,11 +90,8 @@ export const UI = {
     en: "This year's premium was not taken. The bank's records decide.",
     ta: "இந்த ஆண்டு பிரீமியம் கழிக்கப்படவில்லை. வங்கியின் பதிவுகளே முடிவு செய்யும்.",
   },
-  notBankDecision: {
-    hi: "यह आसरा की जाँच है, बैंक का फ़ैसला नहीं। दावा बैंक और बीमा कंपनी तय करते हैं।",
-    en: "This is Aasra's check, not the bank's decision. The bank and insurer decide the claim.",
-    ta: "இது ஆஸ்ராவின் சரிபார்ப்பு, வங்கியின் முடிவு அல்ல. வங்கியும் காப்பீட்டு நிறுவனமும் தான் முடிவு செய்யும்.",
-  },
+  /** The same words Aasra says before a verdict in voice only, so the card and her voice never differ. */
+  notBankDecision: COPY.not_bank_decision,
   forTheBank: { hi: "बैंक के लिए", en: "For the bank", ta: "வங்கிக்காக" },
 
   doneTitle: { hi: "फ़ॉर्म तैयार है", en: "Your form is ready", ta: "படிவம் தயார்" },

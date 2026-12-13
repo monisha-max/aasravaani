@@ -192,10 +192,17 @@ export interface TurnOptions {
   /** Slot guesses from a language model, if one is configured. Validated before use. */
   hints?: Partial<ClaimData> | null;
   /**
-   * The answer was spoken, on a screen that can act on "speak slowly", "help", "what do I say at the bank"
-   * and "save the form". Without it (the chat), those words are read as answers like any other.
+   * The answer came from a screen that can act on "speak slowly", "help", "what do I say at the bank" and
+   * "save the form" (the home page, whether the answer was spoken, typed or tapped). Without it, as in
+   * the chat, those words are read as answers like any other. "Read it back" and "how many are left"
+   * work either way: every screen can answer them.
    */
   voice?: boolean;
+  /**
+   * The family cannot see the screen. Nothing is pointed at ("below", "tap the form"), and the verdict
+   * says it is Aasra's check, not the bank's decision, since the card that says so is not shown.
+   */
+  voiceOnly?: boolean;
 }
 
 export function initialState(lang: Lang): DialogueState {
@@ -577,6 +584,7 @@ class Turn {
   private before: ClaimData;
   private expectOverride: Expect | null = null;
   private voice: boolean;
+  private voiceOnly: boolean;
 
   constructor(prev: DialogueState, text: string, opts?: TurnOptions) {
     this.s = { ...prev, claim: { ...prev.claim }, skipped: [...prev.skipped], forms: [...prev.forms] };
@@ -584,6 +592,7 @@ class Turn {
     this.today = opts?.today ?? new Date().toISOString().slice(0, 10);
     this.hints = opts?.hints ?? {};
     this.voice = !!opts?.voice;
+    this.voiceOnly = !!opts?.voiceOnly;
     this.before = prev.claim;
   }
 
@@ -647,7 +656,8 @@ class Turn {
       if (faq) this.answerFaq(faq, false);
       else {
         if (nice) this.sayKey(nice === "greeting" ? "greet_back" : "thanks_back");
-        this.sayKey(this.s.step === "done" ? "done_again" : "ended_again");
+        if (this.s.step === "done") this.sayDoneAgain();
+        else this.sayKey("ended_again");
       }
       return;
     }
@@ -740,7 +750,7 @@ class Turn {
       case "frustrated":
         // "बेकार है, मेरे पति का नाम सुरेश है": the answer matters more than the mood.
         if (this.looksLikeAnswer()) return false;
-        this.sayKey("frustrated");
+        this.sayKey(this.voiceOnly ? "frustrated_vo" : "frustrated");
         this.reask();
         return true;
       case "hearing":
@@ -977,7 +987,7 @@ class Turn {
     this.reask();
     // The second miss: show the shape of an answer, and that typing works too.
     const example = this.s.retries > 1 && !this.s.confirm ? RETRY_EXAMPLE[this.s.step]?.[this.lang] : undefined;
-    if (example) this.sayKey("retry_example", { example });
+    if (example) this.sayKey(this.voiceOnly ? "retry_example_vo" : "retry_example", { example });
   }
 
   private skip(step: Step) {
@@ -1284,7 +1294,7 @@ class Turn {
           return true;
         }
         this.s.passbookStatus = "requested";
-        this.sayKey("passbook_go");
+        this.sayKey(this.voiceOnly ? "passbook_go_vo" : "passbook_go");
         this.events.push({ type: "request_passbook" });
         this.expectOverride = "passbook";
         return "wait";
@@ -1766,6 +1776,8 @@ class Turn {
     const c = this.s.claim;
     const branch = c.deceasedBank ? [c.deceasedBank, c.deceasedBranch].filter(Boolean).join(", ") : null;
     this.events.push({ type: "verdict", assessment: a, forms: this.s.forms, branch });
+    // First, so it frames every outcome below, including the ones that return early.
+    if (this.voiceOnly) this.sayKey("not_bank_decision");
     const L = this.lang;
     const dec = (s: Scheme) => a.decisions.find((d) => d.scheme === s)!;
     const eligible = a.decisions.filter((d) => d.verdict === "eligible");
@@ -2022,7 +2034,7 @@ class Turn {
       this.utter(say(this.lang, "confirm_digits", { spoken: caption }), say(this.lang, "confirm_digits", { spoken }));
       return;
     }
-    if (st === "done") return this.sayKey("done_again");
+    if (st === "done") return this.sayDoneAgain();
     if (st === "ended") return this.sayKey("ended_again");
     if (st === "continueAnyway") {
       return this.sayKey(currentAssessment(this.s, this.today).headline === "ask_in_writing" ? "offer_missed" : "offer_continue");
@@ -2123,15 +2135,23 @@ class Turn {
     const carry = carryList(items);
     const bring = carry.bring.map((it) => DOC_SPOKEN[it.key][L]);
     const missing = carry.missing.map((it) => DOC_SPOKEN[it.key][L]);
-    this.sayKey("done", { forms: formsLine, docs: joinList(bring, L) });
+    this.sayKey(this.voiceOnly ? "done_vo" : "done", { forms: formsLine, docs: joinList(bring, L) });
     if (missing.length) {
-      this.sayKey("still_missing", { docs: joinList(missing, L) });
+      this.sayKey(this.voiceOnly ? "still_missing_vo" : "still_missing", { docs: joinList(missing, L) });
       this.sayKey("missing_dont_wait", { docs: joinList(missing, L) });
     }
     if (currentAssessment(this.s, this.today).lateNote) this.noteLate();
-    this.sayKey("done_close", { n: this.who() });
+    // Voice only has no brief card "below": the screen tells them, next, to ask for it by voice.
+    if (!this.voiceOnly) this.sayKey("done_close", { n: this.who() });
     this.s.step = "done";
     this.events.push({ type: "done", forms });
+  }
+
+  /** Spoken to after the form is ready. Voice only cannot tap the form, so it hears what it can say. */
+  private sayDoneAgain() {
+    if (!this.voiceOnly) return this.sayKey("done_again");
+    this.sayKey("progress_done");
+    this.sayKey("help_done");
   }
 
   finish(): TurnResult {

@@ -218,6 +218,8 @@ export default function App() {
     if (v) {
       setShowForm(false);
       setHandsFree(true);
+      // Her voice is the whole screen here: if it was switched off before, it comes back on.
+      setVoiceOn(true);
     }
     try {
       if (v) window.localStorage.setItem(VOICE_ONLY_KEY, "1");
@@ -342,6 +344,7 @@ export default function App() {
   // cannot be seen. The big button is how to try again, unless there is no microphone to try with.
   useEffect(() => {
     if (!voiceOnly || mode?.kind !== "live" || notice?.tone !== "warn") return;
+    dropTurnTail();
     void sayAside(engineOf() === "typed" ? [notice.text] : [notice.text, ui(lang, "voTapToTalk")], lang);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a new notice appears
   }, [notice]);
@@ -560,18 +563,20 @@ export default function App() {
   };
 
   /**
-   * After Aasra's turn: speak it, and any voice-only hint that goes with it (`extra`, shown and spoken
-   * after the turn), then (hands-free) listen for the answer.
+   * After Aasra's turn: speak it, then any lines that go with it (`extra`, shown and spoken after the
+   * turn), then (hands-free) listen for the answer. `extra` is only worked out once the turn has been
+   * spoken and nothing newer has replaced it, so a once-only hint cut off by a tap is not used up.
    */
-  const after = async (r: TurnResult, my: number, extra: string[] = []) => {
+  const after = async (r: TurnResult, my: number, extra: () => string[] = () => []) => {
     const C = R.current;
     const seq = ++C.afterSeq;
     await speak(r, my);
     if (my !== C.epoch || seq !== C.afterSeq || C.listening || C.mode?.kind !== "live") return;
-    if (extra.length) {
-      push(extra.map((text) => ({ who: "aasra", kind: "text", text, lang: r.state.lang }) as const));
+    const lines = extra();
+    if (lines.length) {
+      push(lines.map((text) => ({ who: "aasra", kind: "text", text, lang: r.state.lang }) as const));
       setPhase("speaking");
-      await sayAside(extra, r.state.lang);
+      await sayAside(lines, r.state.lang);
       if (my !== C.epoch || seq !== C.afterSeq || C.listening) return;
     }
     setPhase("ready");
@@ -580,6 +585,16 @@ export default function App() {
     // A breath between her voice and the mic, so the tail of the speaker is not recorded as an answer.
     await sleep(350);
     if (my === C.epoch && seq === C.afterSeq && !C.listening && C.res === r) void listen();
+  };
+
+  /**
+   * Something else is about to talk (a warning read out, leaving voice only): the last turn's hint and
+   * hands-free listening must not follow it, so they are dropped, as listenBrief drops them.
+   */
+  const dropTurnTail = () => {
+    R.current.afterSeq++;
+    // Only the "speaking" the dropped turn left behind; listening, thinking or reading a photo carry on.
+    setPhase((p) => (p === "speaking" ? "ready" : p));
   };
 
   /**
@@ -605,13 +620,15 @@ export default function App() {
     if (!r || !text.trim()) return;
     if (C.tally.startedAt) C.tally[how]++;
     cancelSpeech();
+    // A tap or typed answer while the mic is open: stop it, or what it hears next answers the next question.
+    if (how !== "spoken") C.cancelListen?.();
     setNotice(null);
     push([{ who: "family", kind: "text", text: text.trim(), lang: r.state.lang }]);
-    const next = turn(r.state, text.trim(), { today: C.today, hints: hints ?? null, voice: true });
+    const next = turn(r.state, text.trim(), { today: C.today, hints: hints ?? null, voice: true, voiceOnly: C.voiceOnly });
     apply(next);
     // "What do I say at the bank?": the brief is the answer, read section by section.
     if (next.events.some((e) => e.type === "brief")) void listenBrief();
-    else void after(next, C.epoch, voiceOnlyHint(next));
+    else void after(next, C.epoch, () => voiceOnlyHint(next));
   };
 
   const listen = async () => {
@@ -639,8 +656,14 @@ export default function App() {
       // Voice only: a rising tone says "speak now", a falling one "heard you". Played before the
       // microphone opens, so the tone is not taken as the start of the answer.
       if (C.voiceOnly) {
+        // A tap while the tone plays cancels it, as a tap cancels the microphone after it.
+        let cancelled = false;
+        C.cancelListen = () => {
+          cancelled = true;
+        };
         await earcon("listen");
         if (my !== C.epoch) return;
+        if (cancelled) throw new MicError("cancelled");
       }
       let text = "";
       let hints: Partial<ClaimData> | null = null;
@@ -688,6 +711,11 @@ export default function App() {
       answer(text, hints, "spoken");
     } catch (e) {
       if (my !== C.epoch) return;
+      if (e instanceof MicError && e.kind === "cancelled") {
+        // Whatever cancelled it (an answer, the brief, a new language) may already have set the phase.
+        setPhase((p) => (p === "listening" ? "ready" : p));
+        return;
+      }
       const L = C.lang;
       if (e instanceof MicError) {
         if (e.kind === "denied") setNotice({ text: ui(L, "micDenied"), tone: "warn" });
@@ -722,9 +750,9 @@ export default function App() {
     C.cancelListen?.();
     setNotice(null);
     push([{ who: "family", kind: "passbook", pb, lang: r.state.lang }]);
-    const next = withPassbook(r.state, pb, { today: C.today });
+    const next = withPassbook(r.state, pb, { today: C.today, voiceOnly: C.voiceOnly });
     apply(next);
-    void after(next, C.epoch, voiceOnlyHint(next));
+    void after(next, C.epoch, () => voiceOnlyHint(next));
   };
 
   const onPhoto = async (file: File | undefined) => {
@@ -808,7 +836,7 @@ export default function App() {
     apply(r);
     // After the talk view has rendered: the mic is not on the page until the conversation has begun.
     requestAnimationFrame(() => micRef.current?.focus());
-    void after(r, my, R.current.voiceOnly ? [ui(L, "voIntro")] : []);
+    void after(r, my, () => (R.current.voiceOnly ? [ui(L, "voIntro")] : []));
   };
 
   /** Voice only: the consent is read out too, since it cannot be read off the screen. */
@@ -839,6 +867,7 @@ export default function App() {
 
   const leaveVoiceOnly = () => {
     cancelSpeech();
+    dropTurnTail();
     setVoiceOnly(false);
     requestAnimationFrame(() => (R.current.mode ? micRef.current : headingRef.current)?.focus());
   };
@@ -912,7 +941,7 @@ export default function App() {
     if (C.mode?.kind === "live" && r && r.state.step !== "done" && r.state.step !== "ended") {
       cancelSpeech();
       C.cancelListen?.();
-      const next = switchLanguage(r.state, L, { today: C.today });
+      const next = switchLanguage(r.state, L, { today: C.today, voiceOnly: C.voiceOnly });
       apply(next);
       void after(next, C.epoch);
     }
@@ -1407,7 +1436,6 @@ export default function App() {
                       onSubmit={(e) => {
                         e.preventDefault();
                         if (!typed.trim()) return;
-                        R.current.cancelListen?.();
                         answer(typed, null, "typed");
                         setTyped("");
                       }}

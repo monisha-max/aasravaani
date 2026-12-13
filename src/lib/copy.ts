@@ -811,6 +811,43 @@ export const COPY = {
     ta: "உங்கள் படிவம் கீழே தயாராக உள்ளது. எதையாவது மாற்ற, படிவத்தில் அந்த வரியைத் தொட்டுத் திருத்துங்கள்.",
   },
 
+  /** Said on the verdict card; in voice only, where there is no card, said aloud before the verdict. */
+  not_bank_decision: {
+    hi: "यह आसरा की जाँच है, बैंक का फ़ैसला नहीं। दावा बैंक और बीमा कंपनी तय करते हैं।",
+    en: "This is Aasra's check, not the bank's decision. The bank and insurer decide the claim.",
+    ta: "இது ஆஸ்ராவின் சரிபார்ப்பு, வங்கியின் முடிவு அல்ல. வங்கியும் காப்பீட்டு நிறுவனமும் தான் முடிவு செய்யும்.",
+  },
+
+  // ---------------- voice only: the lines above, without pointing at the screen ----------------
+  // Each is its screen version with the part that points at the screen ("below", "tap", "type", "the
+  // list") taken out, so no new wording is added. Where a place has to be named, it is the sentence
+  // voice only already uses (ui-copy voPassbook).
+  done_vo: {
+    hi: "आपका फ़ॉर्म तैयार है। {forms} बैंक जाते समय ये काग़ज़ साथ ले जाइए: {docs}। हस्ताक्षर बैंक में ही कीजिए। मुझे उम्मीद है यह आपके परिवार के काम आएगा।",
+    en: "Your form is ready. {forms} Take these papers to the bank: {docs}. Sign only at the bank. I hope this helps your family.",
+    ta: "உங்கள் படிவம் தயார். {forms} வங்கிக்கு இந்த ஆவணங்களை எடுத்துச் செல்லுங்கள்: {docs}. வங்கியில் மட்டுமே கையெழுத்திடுங்கள். இது உங்கள் குடும்பத்துக்கு உதவும் என்று நம்புகிறேன்.",
+  },
+  retry_example_vo: {
+    hi: "जैसे, आप बोल सकते हैं: {example}।",
+    en: "For example, you could say: {example}.",
+    ta: "உதாரணமாக, இப்படிச் சொல்லலாம்: {example}.",
+  },
+  still_missing_vo: {
+    hi: "अभी {docs} बनवाना बाकी है।",
+    en: "You still need to get {docs}.",
+    ta: "இன்னும் {docs} வாங்க வேண்டும்.",
+  },
+  frustrated_vo: {
+    hi: "माफ़ कीजिए, ग़लती मेरी है। थोड़े शब्दों में बोलिए।",
+    en: "I'm sorry, that's my fault. Say it in a few words.",
+    ta: "மன்னிக்கவும், தவறு என்னுடையது. சில வார்த்தைகளில் சொல்லுங்கள்.",
+  },
+  passbook_go_vo: {
+    hi: "ठीक है। फ़ोटो वाला बटन बड़े बटन के ठीक ऊपर है।",
+    en: "Alright. The photo button is just above the big button.",
+    ta: "சரி. புகைப்படப் பொத்தான் பெரிய பொத்தானுக்குச் சற்று மேலே உள்ளது.",
+  },
+
   // ---------------- the one-minute bank brief (shown on the card, and read aloud on "Listen") ----------------
   brief_intro: { hi: "बैंक के लिए एक मिनट का सार।", en: "Your one-minute brief for the bank.", ta: "வங்கிக்கான ஒரு நிமிடச் சுருக்கம்." },
   brief_where_unknown: {

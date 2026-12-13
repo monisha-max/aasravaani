@@ -225,12 +225,12 @@ const HELP = [
 const HELP_WORDS = new Set(["help", "मदद", "madad", "உதவி"].map(norm));
 const POLITE = new Set(["please", "me", "कीजिए", "करो", "करिए", "चाहिए", "दीजिए", "kijiye", "karo", "chahiye", "pls", "செய்யுங்க", "வேண்டும்", "வேணும்"].map(norm));
 
-/** "Too fast" is not paired with "तेज़": in Hindi "तेज़ बोलिए" means louder as often as faster. */
 const SLOWER = [
   "speak slowly", "speak slower", "speak more slowly", "talk slowly", "talk slower", "slow down", "slower please", "more slowly", "too fast",
   "धीरे बोल", "धीरे-धीरे बोल", "धीरे धीरे बोल", "धीरे से बोल", "आराम से बोल", "थोड़ा धीरे", "dheere bol", "dhire bol", "dheere dheere", "aaram se bol",
   "மெதுவா பேசு", "மெதுவாகப் பேசு", "மெதுவா சொல்லு", "மெதுவாகச் சொல்லு", "கொஞ்சம் மெதுவா",
 ];
+/** No "तेज़ बोलिए" here: in Hindi it means "speak louder" as often as "speak faster", so it is left out. */
 const FASTER = [
   "speak faster", "talk faster", "a bit faster", "faster please", "speak quickly", "speak more quickly",
   "जल्दी बोल", "जल्दी-जल्दी बोल", "जल्दी जल्दी बोल", "थोड़ा जल्दी", "jaldi bol", "jaldi jaldi",
